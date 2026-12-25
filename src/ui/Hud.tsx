@@ -1,11 +1,16 @@
-import { ArrowDown, ArrowUp, Feather, Lock, Menu, PawPrint, ShieldCheck, Zap } from 'lucide-react'
+import { ArrowDown, ArrowUp, Feather, Flame, LogOut, Lock, Menu, PawPrint, ShieldCheck, Zap } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { initAudio, sfx } from '../audio/sfx'
 import { EGG_BY_ID, effectiveOdds, fmtChance } from '../data/eggs'
 import { BOOSTS, fmt, fmtTime, type BoostId } from '../data/meta'
 import { PET_BY_ID, RARITIES, TIERS } from '../data/pets'
+import { MAIN, NPCS } from '../data/quests'
 import { WORLDS, zoneCost, zoneCurrency, ZONES } from '../data/worlds'
 import { eggLocked, hatchEgg, interact, stopAuto, toggleAuto, toggleBoard, toggleFly, toggleRide } from '../game/actions'
+import { leaveTower, popRage } from '../game/events'
+import { mainStep, questDone, rewardText } from '../game/progress'
+import { endRace } from '../game/race'
 import { rt } from '../game/runtime'
 import { adm, luckMult, useGame } from '../store/game'
 import { setPanel, useUI } from '../store/ui'
@@ -39,6 +44,7 @@ function Balance() {
 
 /** Ekranda yalnızca Menü ve Hoverboard durur; geri kalan her şey menü panelinde */
 function Corner() {
+  const badge = useUI((s) => Object.values(s.badges).reduce((a, n) => a + (n ? 1 : 0), 0))
   const admin = useGame((s) => s.admin.on)
   return (<>
     {admin && (
@@ -50,6 +56,7 @@ function Corner() {
     <button onClick={() => { sfx.click(); setPanel('menu') }} className="stitch absolute left-2 top-2 flex h-14 items-center gap-2 rounded-2xl border-4 border-ink bg-[#ff7a59] px-3 text-white shadow-[0_4px_0_#3b2a4a] transition-transform hover:brightness-110 active:scale-95 sm:left-4 sm:top-4">
       <Menu size={28} strokeWidth={4} />
       <span className="outline-text text-xl font-extrabold">Menü</span>
+      {badge > 0 && <span className="absolute -right-2 -top-2 z-10 grid h-7 w-7 place-items-center rounded-full border-[3px] border-ink bg-[#ff3f5f] text-sm font-extrabold">{badge}</span>}
     </button>
   </>)
 }
@@ -58,15 +65,18 @@ function ActionBar() {
   const riding = useUI((s) => s.riding)
   const admin = useGame((s) => s.admin.on)
   const fly = useUI((s) => s.fly)
+  const rage = useUI((s) => s.rage)
+  const rageT = useUI((s) => s.rageT)
   const items: [string, string, string, boolean, ReactNode, () => void][] = [
+    ...(rage >= 1 || rageT > 0 ? [[rageT > 0 ? `${rageT} sn` : 'COŞKU!', 'G', '#ff4b2b', rageT > 0, <Flame key="i" />, popRage] as [string, string, string, boolean, ReactNode, () => void]] : []),
     riding ? ['Petten İn', 'R', '#b45cff', true, <PawPrint key="i" />, () => toggleRide()] : ['Hoverboard', 'Q', '#4fc3ff', board, <Zap key="i" />, toggleBoard],
     ...(admin ? [[fly ? 'İn' : 'Uç', 'V', '#ff9f1c', fly, <Feather key="i" />, () => toggleFly()] as [string, string, string, boolean, ReactNode, () => void]] : []),
   ]
   return (
     <div className={`absolute bottom-3 flex gap-3 ${isTouch ? 'right-3 flex-row-reverse' : 'left-1/2 -translate-x-1/2'}`}>
       {items.map(([name, key, color, on, icon, fn]) => (
-        <button key={key} aria-pressed={on} onClick={fn} style={{ background: on ? '#3fc562' : color }}
-          className="stitch relative flex h-16 w-[84px] flex-col items-center justify-center rounded-2xl border-4 border-ink text-white shadow-[0_4px_0_#3b2a4a] transition-transform hover:brightness-110 active:scale-95 [&>svg]:h-7 [&>svg]:w-7 [&>svg]:stroke-[3]">
+        <button key={key} aria-pressed={on} onClick={fn} style={{ background: key === 'G' ? 'linear-gradient(180deg,#ffb52e,#ff3f2f)' : on ? '#3fc562' : color }}
+          className={`${key === 'G' && !on ? 'animate-bounce ' : ''}stitch relative flex h-16 w-[84px] flex-col items-center justify-center rounded-2xl border-4 border-ink text-white shadow-[0_4px_0_#3b2a4a] transition-transform hover:brightness-110 active:scale-95 [&>svg]:h-7 [&>svg]:w-7 [&>svg]:stroke-[3]`}>
           {icon}
           <span className="outline-text outline-sm text-[13px] font-extrabold leading-tight">{name}</span>
           {!isTouch && <span className="absolute -right-2 -top-2.5 z-10 grid h-6 w-6 place-items-center rounded-lg border-[3px] border-ink bg-white text-xs font-extrabold text-ink">{key}</span>}
@@ -76,26 +86,45 @@ function ActionBar() {
   )
 }
 
+/** Tek satırlık hedef: o an süren iş (yarış, kule, etkinlik) ya da sıradaki ana görev */
 function Goal() {
-  const max = useGame((s) => s.maxZone)
-  const next = max + 1
-  const cur = zoneCurrency(next)
-  const have = useGame((s) => s.coins[cur])
-  const zone = useUI((s) => s.zone)
-  const inS = useUI((s) => s.inSecret)
-  const plaza = useUI((s) => s.plaza)
-  if (inS !== null) return null
-  const cost = next < 12 ? zoneCost(next) : 0
-  const f = Math.min(1, have / cost)
-  return (
-    <div className="pointer-events-none absolute left-1/2 top-3 hidden w-72 -translate-x-1/2 text-center md:block">
-      <div className="outline-text text-2xl font-extrabold leading-tight">{plaza ? 'Yumurta Meydanı' : ZONES[zone].name}</div>
-      {next < 12 ? (
-        <div className="relative h-7 overflow-hidden rounded-full border-4 border-ink bg-[#6a5478]">
-          <div className="absolute inset-y-0 left-0 bg-[#5fe07a] transition-[width]" style={{ width: `${f * 100}%` }} />
-          <span className="outline-text outline-sm absolute inset-0 text-sm font-extrabold leading-[18px]">{f >= 1 ? `${ZONES[next].name} açılmaya hazır!` : `${ZONES[next].name}: ${fmt(have)}/${fmt(cost)}`}</span>
+  const s = useGame()
+  const { race, tower, event, inSecret, zone, plaza } = useUI(useShallow((u) => ({ race: u.race, tower: u.tower, event: u.event, inSecret: u.inSecret, zone: u.zone, plaza: u.plaza })))
+  if (inSecret !== null || !s.pets.length) return null
+  const wrap = 'absolute left-1/2 top-[124px] w-[min(330px,94vw)] -translate-x-1/2 text-center md:top-3'
+  const pill = 'pointer-events-none relative overflow-hidden rounded-2xl border-4 border-ink px-3 py-0.5 text-white shadow-[0_4px_0_#3b2a4a]'
+  if (race || tower)
+    return (
+      <div className={wrap}>
+        <div className={pill} style={{ background: race ? '#2f8fe0' : '#6a4fd1' }}>
+          <span className="outline-text text-2xl font-extrabold tabular-nums">{race ? `${race.t.toFixed(1)} sn · ${race.i}/${race.n}` : `${tower!.floor}. Kat · ${tower!.left} sn`}</span>
         </div>
-      ) : <div className="outline-text outline-sm text-sm font-bold">Tüm bölgeler açık</div>}
+        <Btn className="mt-2" color="#ff5f6d" onClick={() => (race ? endRace('Yarıştan çıktın') : leaveTower())}><LogOut size={17} strokeWidth={3} />Çık</Btn>
+      </div>
+    )
+  if (event)
+    return (
+      <div className={wrap}>
+        <div className={pill} style={{ background: '#e2476a' }}>
+          <span className="outline-text block text-xl font-extrabold leading-tight">{event.name} · {event.left} sn</span>
+          <span className="outline-text outline-sm text-sm font-extrabold">{event.note}</span>
+        </div>
+      </div>
+    )
+  const m = mainStep(s)
+  if (!m) return <div className={`${wrap} pointer-events-none hidden md:block`}><div className="outline-text text-2xl font-extrabold">{plaza ? 'Yumurta Meydanı' : ZONES[zone].name}</div></div>
+  const gate = m.key === 'zone' && m.need === s.maxZone + 1
+  const cur = zoneCurrency(m.need)
+  const have = gate ? s.coins[cur] : questDone(s, m, s.main.from)
+  const need = gate ? zoneCost(m.need) : m.need
+  const f = Math.min(1, have / need)
+  return (
+    <div className={wrap}>
+      <button aria-label={`Görev: ${m.text}`} onClick={() => { sfx.click(); setPanel('quests') }} className="relative w-full overflow-hidden rounded-2xl border-4 border-ink bg-[#6a5478] px-3 py-0.5 text-white shadow-[0_4px_0_#3b2a4a] active:scale-[.98]">
+        <span className="absolute inset-y-0 left-0 bg-[#3fb865] transition-[width]" style={{ width: `${f * 100}%` }} />
+        <span className="outline-text outline-sm relative block text-lg font-extrabold leading-tight">{gate && f >= 1 ? `${m.text}: hazır!` : m.text}</span>
+        <span className="outline-text outline-sm relative block truncate text-sm font-extrabold leading-tight">{fmt(Math.min(have, need))}/{fmt(need)}{s.main.i < MAIN.length ? ` · ${rewardText(s, m.reward)}` : ''}</span>
+      </button>
     </div>
   )
 }
@@ -159,13 +188,13 @@ function Nearby() {
   if (n.type === 'egg') return <EggCard key={n.egg} id={n.egg!} />
   const locked = (n.type === 'gate' || n.type === 'portal') && n.zone! > max
   return (
-    <div className="anim-pop absolute bottom-44 left-1/2 -translate-x-1/2 text-center">
+    <div className="anim-pop absolute bottom-44 left-1/2 w-max max-w-[96vw] -translate-x-1/2 text-center">
       {locked && n.zone! > max + 1 ? (
         <div className="outline-text text-xl font-extrabold">Önce {ZONES[max + 1].name} bölgesini aç</div>
       ) : (
         <Btn color={locked ? '#ff8f1c' : '#5fd068'} className="px-5 py-2 text-xl whitespace-nowrap" onClick={interact}>
           {!isTouch && <kbd className="grid h-8 w-8 place-items-center rounded-lg border-[3px] border-ink bg-white text-lg text-ink [-webkit-text-stroke:0]">E</kbd>}
-          {locked ? <>{ZONES[n.zone!].name} aç <Cost world={zoneCurrency(n.zone!)} n={zoneCost(n.zone!)} /></> : n.type === 'portal' ? `${WORLDS[ZONES[n.zone!].world].name} dünyasına git` : n.label}
+          {locked ? <>{ZONES[n.zone!].name} aç <Cost world={zoneCurrency(n.zone!)} n={zoneCost(n.zone!)} /></> : n.type === 'portal' ? `${WORLDS[ZONES[n.zone!].world].name} dünyasına git` : n.type === 'npc' ? `${NPCS[n.zone!].name} ile konuş` : n.label}
         </Btn>
       )}
     </div>
@@ -192,7 +221,7 @@ function HatchLabels() {
         const d = PET_BY_ID[r.pet.d]
         const p = pos[i]
         return (
-          <div key={r.pet.u} className="anim-pop absolute w-0" style={{ left: `calc(50% + ${p.x * u}vh)`, top: `calc(50% - ${(p.y - p.s * 1.15) * u}vh)` }}>
+          <div key={r.pet.u} className="anim-pop absolute w-0" style={{ left: `calc(50% + ${p.x * u}vh)`, top: `min(calc(50% - ${(p.y - p.s * 1.15) * u}vh), calc(100% - 74px))` }}>
             <div className="flex w-52 -translate-x-1/2 flex-col items-center text-center" style={{ zoom: Math.max(0.62, Math.min(1.25, p.s)) }}>
               <span className="outline-text text-2xl font-extrabold leading-tight">{petTitle(r.pet)}</span>
               <span className="outline-text outline-sm text-lg font-extrabold leading-tight" style={{ color: RARITIES[d.rarity].color }}>{RARITIES[d.rarity].label}</span>
@@ -207,6 +236,7 @@ function HatchLabels() {
           <div className="outline-text text-2xl font-extrabold">{top.name}</div>
         </div>
       )}
+      {!auto && phase !== 'reveal' && <div className="outline-text outline-sm absolute inset-x-0 bottom-4 text-center text-base font-extrabold">{isTouch ? 'Geçmek için dokun' : 'Geçmek için tıkla ya da E'}</div>}
       {auto && <div className="pointer-events-auto absolute inset-x-0 bottom-28 flex justify-center"><Btn color="#ff5f6d" className="px-6 text-lg" onClick={stopAuto}>Auto-Hatch durdur</Btn></div>}
     </div>
   )
@@ -259,12 +289,12 @@ function Toasts() {
   return (
     <>
       {b && (
-        <div key={b.key} className="anim-drop pointer-events-none absolute inset-x-0 top-[20%] text-center">
+        <div key={b.key} className="anim-drop pointer-events-none absolute inset-x-0 top-[250px] text-center md:top-[28%]">
           <div className="outline-text text-lg font-extrabold" style={{ color: '#ffe14d' }}>{b.sub}</div>
           <div className="outline-text text-4xl font-extrabold leading-none [-webkit-text-stroke-width:8px] sm:text-6xl">{b.title}</div>
         </div>
       )}
-      <div aria-live="polite" className="pointer-events-none absolute inset-x-0 top-28 z-40 flex flex-col items-center gap-1.5 md:top-24">
+      <div aria-live="polite" className="pointer-events-none absolute inset-x-0 top-[196px] z-40 flex flex-col items-center gap-1.5 px-2 text-center md:top-28">
         {ts.map((t) => (
           <div key={t.id} className={`anim-pop rounded-2xl border-4 border-ink px-4 py-1 font-extrabold shadow-[0_4px_0_#3b2a4a] ${t.kind === 'bad' ? 'anim-shake bg-[#ffb3b9]' : t.kind === 'good' ? 'bg-[#a8f0b4]' : 'bg-white'}`}>{t.text}</div>
         ))}
@@ -272,21 +302,43 @@ function Toasts() {
     </>
   )
 }
+function closeHelp() {
+  initAudio()
+  sfx.unlock()
+  useGame.setState({ seenHelp: true })
+  useUI.setState({ help: false })
+}
+/** Oyun başka sekmede sürüyorsa bu sekme kayda dokunmaz */
+export function OtherTab() {
+  if (!useUI((s) => s.otherTab)) return null
+  return (
+    <div className="absolute inset-0 z-50 grid place-items-center bg-ink/70 p-4">
+      <div className="max-w-md rounded-[28px] border-4 border-ink bg-cream p-5 text-center">
+        <p className="mb-3 text-xl font-extrabold">Oyun başka bir sekmede açık. Kaydın karışmasın diye burası durdu.</p>
+        <Btn className="px-8 py-2 text-xl" onClick={() => location.reload()}>Burada devam et</Btn>
+      </div>
+    </div>
+  )
+}
 function Help() {
   const open = useUI((s) => s.help)
+  useEffect(() => {
+    if (!open) return
+    const key = (e: KeyboardEvent) => {
+      if (!['Enter', 'NumpadEnter', 'Space', 'KeyE', 'Escape'].includes(e.code)) return
+      e.preventDefault()
+      closeHelp()
+    }
+    addEventListener('keydown', key)
+    return () => removeEventListener('keydown', key)
+  }, [open])
   const seen = useGame((s) => s.seenHelp)
   if (!open) return null
   const rows: [string, string][] = isTouch
     ? [['Sol çubuk', 'Yürü'], ['Sürükle', 'Kamerayı çevir'], ['İki parmak', 'Yakınlaş, uzaklaş'], ['Nesneye dokun', 'Petlerini saldırt']]
-    : [['WASD', 'Yürü'], ['Boşluk', 'Zıpla'], ['Fareyi sürükle', 'Kamerayı çevir'], ['Tekerlek', 'Yakınlaş, uzaklaş'], ['Nesneye tıkla', 'Petlerini saldırt'], ['E', 'Yumurta aç, kapı aç, kullan'], ['Q', 'Ücretsiz hoverboard'], ['M', 'Menü'], ['F / B / R', 'Otomatik saldırı, en iyileri tak, Dev pete bin']]
-  const close = () => {
-    initAudio()
-    sfx.unlock()
-    useGame.setState({ seenHelp: true })
-    useUI.setState({ help: false })
-  }
+    : [['WASD', 'Yürü'], ['Boşluk', 'Zıpla'], ['Fareyi sürükle', 'Kamerayı çevir'], ['Tekerlek', 'Yakınlaş, uzaklaş'], ['Nesneye tıkla', 'Petlerini saldırt'], ['Petine tıkla', 'Sev'], ['E', 'Yumurta aç, kapı aç, kullan'], ['Q', 'Ücretsiz hoverboard'], ['M', 'Menü'], ['G', 'Coşku doluysa patlat'], ['F / B / R', 'Otomatik saldırı, en iyileri tak, Dev pete bin']]
   return (
-    <div className="absolute inset-0 z-40 flex items-center justify-center bg-ink/45 p-3">
+    <div className="absolute inset-0 z-40 flex items-center justify-center bg-ink/45 p-3" onPointerDown={(e) => e.target === e.currentTarget && closeHelp()}>
       <div className="anim-pop stitch stitch-dark scroll max-h-full w-full max-w-lg rounded-[30px] border-4 border-ink bg-cream p-6 text-center shadow-[0_8px_0_#3b2a4a]">
         <div className="relative z-10">
           <h1 className="rainbow-text text-6xl font-extrabold leading-none">YUMAKYA</h1>
@@ -300,7 +352,7 @@ function Help() {
             ))}
           </dl>
           )}
-          <Btn color="#5fd068" className="px-12 py-2 text-3xl" onClick={close}>OYNA</Btn>
+          <Btn color="#5fd068" className="px-12 py-2 text-3xl" onClick={closeHelp}>OYNA</Btn>
         </div>
       </div>
     </div>

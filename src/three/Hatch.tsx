@@ -47,11 +47,17 @@ function Stage() {
   const petRefs = useRef<(THREE.Group | null)[]>([])
   const rays = useRef<(THREE.Mesh | null)[]>([])
   const st = useRef({ t: 0, open: false, done: false })
-  const open = hatch.fast ? 0.75 : 1.45
-  const hold = top > 0 ? 4.6 : hatch.fast ? 0.95 : 1.9
+  const open = hatch.fast ? 0.75 : 1.2
+  const hold = top > 0 ? 4.6 : hatch.fast ? 0.95 : 1.6
   useFrame((_, raw) => {
     const s = st.current
     s.t += Math.min(raw, 0.05)
+    // tıklama, E ya da Boşluk: önce yumurtayı açar, sonra kutlamayı geçer
+    if (rt.skip) {
+      rt.skip = false
+      if (!s.open) s.t = Math.max(s.t, open)
+      else if (s.t - open > (top > 0 ? 1.2 : 0.3)) s.t = open + hold + 0.01
+    }
     const { t } = s
     const k = Math.min(1, t / open)
     if (!s.open) sfx.shake(Math.floor(k * 9))

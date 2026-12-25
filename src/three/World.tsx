@@ -10,6 +10,7 @@ import { eggLocked } from '../game/actions'
 import { rt } from '../game/runtime'
 import { useGame } from '../store/game'
 import { useUI } from '../store/ui'
+import { Arena, PlazaExtras, RaceStart, Stars, Tag, ZoneExtras } from './Extras'
 import { pillow, type Built } from './geo'
 import { bankGeo, boothGeo, HOUSE_KINDS, houseGeo, decorGeo, eggShell, gateGeo, lockGeo, machineGeo, needleGeo, ringGeo, spoolGeo } from './models'
 import { blockMat, glowMat } from './petModel'
@@ -220,9 +221,11 @@ function EggStand({ eggId, x, y, z }: { eggId: string; x: number; y: number; z: 
   const ref = useRef<THREE.Group>(null)
   const face = useRef<THREE.Group>(null)
   const cols: [string, string] = locked ? ['#8d8599', '#5d5569'] : egg.colors
-  useFrame(() => {
+  useFrame(({ camera }) => {
     const o = ref.current
     if (!o || !face.current) return
+    // kamera tabelanın dibindeyken ekranı kapatmasın
+    face.current.visible = Math.hypot(camera.position.x - x, camera.position.z - z) > 8.5
     const near = !locked && Math.hypot(rt.pos.x - x, rt.pos.z - z) < 6
     o.position.y = 3.35 + (locked ? 0 : Math.sin(rt.t * 2 + x) * 0.12)
     o.rotation.y = locked ? 0 : rt.t * 0.6
@@ -316,6 +319,7 @@ function Plaza({ world }: { world: number }) {
         </group>
       ))}
       <PlazaSign />
+      <PlazaExtras />
       {ZONES.map((z) => {
         const [x, y, ez] = eggPos(z.id)
         return <EggStand key={z.id} eggId={'z' + z.id} x={x} y={y} z={ez} />
@@ -612,6 +616,7 @@ function ZoneView({ zone }: { zone: number }) {
       {sets.map(([k, items]) => (
         <DecorSet key={k} kind={k.split('|')[0] as DecorKind} items={items} />
       ))}
+      <ZoneExtras zone={zone} />
       {zone === 1 &&
         [-1, 1].map((s) => (
           <mesh key={s} position={[s * 33.5, 0.05, cz]} rotation-x={-Math.PI / 2}>
@@ -635,26 +640,29 @@ export function WorldView({ world }: { world: number }) {
       ))}
       <Plaza world={world} />
       <Model g={bankGeo()} position={[BANK_POS[0], 0, BANK_POS[1]]} rotation={[0, 0.8, 0]} />
-      <Sign position={[BANK_POS[0], 10, BANK_POS[1]]} title="BANKA" sub="Faiz ve pet kasası" bg="#2f9a63" />
+      <Tag at={[BANK_POS[0], 10, BANK_POS[1]]} title="BANKA" sub="Faiz ve pet kasası" bg="#2f9a63" />
       <SecretRoom world={world} />
+      <Stars world={world} />
+      <RaceStart world={world} />
+      <Arena />
       {world < 3 && <Portal x={0} z={zoneCz(last) - 41.5} to={last + 1} />}
       {world > 0 && <Portal x={-28} z={39} to={w.zones[0] - 1} back />}
       {world === 0 && (
         <>
           <Waterfall />
           <Model g={machineGeo(false)} position={[22, 0, 22]} rotation={[0, -0.5, 0]} />
-          <Sign position={[22, 7.4, 22]} title="Altın Makine" sub="5 Normal → 1 Altın" bg="#f0a800" />
+          <Tag at={[22, 7.4, 22]} title="Altın Makine" sub="5 Normal → 1 Altın" bg="#f0a800" />
           <Model g={boothGeo('#b45cff', 'ticket')} position={[22, 0, 34]} rotation={[0, -0.9, 0]} />
-          <Sign position={[22, 7.4, 34]} title="Kodlar" bg="#9a45e6" />
+          <Tag at={[22, 7.4, 34]} title="Kodlar" bg="#9a45e6" />
           <Model g={boothGeo('#4fc3ff', 'arrow')} position={[-27, 0, 34]} rotation={[0, 0.9, 0]} />
-          <Sign position={[-27, 7.8, 34]} title="Yükseltmeler" bg="#2f8fe0" />
+          <Tag at={[-27, 7.8, 34]} title="Yükseltmeler" bg="#2f8fe0" />
         </>
       )}
       {world === 1 && (
         <>
           <Obby />
           <Model g={machineGeo(true)} position={[22, 0, 22]} rotation={[0, -0.5, 0]} />
-          <Sign position={[22, 7.4, 22]} title="Gökkuşağı Makinesi" sub="5 Altın → 1 Gökkuşağı" bg="#e05fc0" />
+          <Tag at={[22, 7.4, 22]} title="Gökkuşağı Makinesi" sub="5 Altın → 1 Gökkuşağı" bg="#e05fc0" />
         </>
       )}
       {world === 2 && <HackPanel />}

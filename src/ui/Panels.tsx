@@ -1,4 +1,4 @@
-import { ArrowUpCircle, BookOpen, Check, Crosshair, HelpCircle, Menu, Egg, Landmark, FlaskConical, Lock, Map as MapIcon, PawPrint, Search, Settings, ShieldCheck, Sparkles, Swords, Ticket, Trash2, Unlock } from 'lucide-react'
+import { ArrowUpCircle, Award, Dices, Flag, Gift, RefreshCw, ScrollText, Shirt, TowerControl, BookOpen, Check, Crosshair, HelpCircle, Menu, Egg, Landmark, FlaskConical, Lock, Map as MapIcon, PawPrint, Search, Settings, ShieldCheck, Sparkles, Swords, Ticket, Trash2, Unlock } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { sfx } from '../audio/sfx'
 import { BANK_MAX, BANK_OFFLINE, bankCost, bankRate, BOARDS, BOOSTS, fmt, vaultSize, fmtTime, INDEX_REWARDS, UPGRADES, upgradeCost, type BoostId } from '../data/meta'
@@ -7,8 +7,9 @@ import type { OwnedPet, Variant } from '../data/types'
 import { SECRETS, WORLDS, zoneCost, ZONES } from '../data/worlds'
 import { equipBest, redeem, resetGame, teleportPlaza, teleportZone, toggleFarm, toggleRide } from '../game/actions'
 import { luckMult, interestCap, maxEquip, maxPets, nextInterest, teamPower, useGame, type Quality } from '../store/game'
-import { setPanel, toast, useUI } from '../store/ui'
+import { openFromMenu, setPanel, toast, useUI, type PanelId } from '../store/ui'
 import { AdminPanel } from './Admin'
+import { AchPanel, GiftsPanel, LookPanel, NpcPanel, QuestsPanel, RacePanel, RebirthPanel, TowerPanel, WheelPanel } from './Fun'
 import { Badges, Btn, CoinIcon, Cost, Panel, PetImg, petTitle, rarityBg, RarityTag } from './kit'
 
 type Filter = 'all' | 'big' | 'golden' | 'rainbow' | 'shiny' | 'equipped'
@@ -75,7 +76,7 @@ function PetsPanel() {
         <div className="anim-pop sticky top-0 z-20 mb-3 flex flex-wrap items-center gap-3 rounded-2xl border-4 border-ink bg-sand p-2 shadow-[0_4px_0_#3b2a4a]">
           <span className="rounded-xl border-[3px] border-ink" style={rarityBg(cur.d)}><PetImg id={cur.d} v={cur.v} className="h-16 w-16" /></span>
           <div className="min-w-36 flex-1">
-            <div className="text-lg font-extrabold leading-tight">{petTitle(cur)}</div>
+            <input id="pet-name" key={cur.u} aria-label="Pete ad ver" maxLength={18} defaultValue={cur.n ?? ''} placeholder={petTitle({ ...cur, n: '' })} onBlur={(e) => { const n = e.target.value.trim(); if (n !== (cur.n ?? '')) useGame.setState((g) => ({ pets: g.pets.map((p) => (p.u === cur.u ? { ...p, n: n || undefined } : p)) })) }} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} className="w-full rounded-lg border-2 border-transparent bg-transparent text-lg font-extrabold leading-tight outline-none placeholder:text-ink focus:border-ink focus:bg-white" />
             <div className="flex items-center gap-2 text-sm font-bold"><RarityTag id={cur.d} /><Swords size={15} />{fmt(petPower(cur, best))}</div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -177,7 +178,7 @@ function IndexPanel() {
   const have = useMemo(() => new Set(index), [index])
   return (
     <Panel title={`Index ${index.length}/${PETS.length}`} icon={<BookOpen size={28} strokeWidth={3} />} color="#b45cff" wide>
-      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-6">
         {INDEX_REWARDS.map((r) => {
           const ok = index.length >= r.need
           return (
@@ -287,6 +288,7 @@ function SettingsPanel() {
         <Toggle label="Ses efektleri" on={s.sfx} set={() => set('sfx', !s.sfx)} />
         <Toggle label="Müzik" on={s.music} set={() => set('music', !s.music)} />
         <Toggle label="Otomatik saldırı" note="Petler yakındaki nesnelere kendiliğinden saldırır" on={s.autoFarm} set={toggleFarm} />
+        <Toggle label="En iyileri kendiliğinden tak" note="Yumurtadan daha güçlü pet çıkınca takım güncellenir" on={s.autoBest} set={() => set('autoBest', !s.autoBest)} />
         <Toggle label="Sıradan petleri otomatik sil" note="Yeni keşifler ve parıltılılar korunur" on={s.delBasic} set={() => set('delBasic', !s.delBasic)} />
         <Toggle label="Nadir petleri otomatik sil" on={s.delRare} set={() => set('delRare', !s.delRare)} />
         <div className="rounded-2xl border-4 border-ink bg-white p-3">
@@ -479,22 +481,33 @@ function BankPanel() {
   )
 }
 
-type MenuItem = [name: string, note: string, color: string, icon: ReactNode, fn: () => void, on?: boolean]
+type MenuItem = [name: string, note: string, color: string, icon: ReactNode, fn: () => void, on?: boolean, badge?: number]
 function MenuPanel() {
   const farm = useGame((s) => s.settings.autoFarm)
   const admin = useGame((s) => s.admin.on)
   const canRide = useGame((s) => s.pets.some((p) => PET_BY_ID[p.d].tier === 'dev'))
-  const go = (p: Parameters<typeof setPanel>[0]) => () => { sfx.click(); setPanel(p) }
+  const b = useUI((s) => s.badges)
+  const go = (p: PanelId) => () => { sfx.click(); openFromMenu(p) }
   const then = (fn: () => void) => () => { setPanel(null); fn() }
   const items: MenuItem[] = [
     ...(admin ? [['ADMIN', 'Her şey', '#e2243c', <ShieldCheck key="i" />, go('admin')] as MenuItem] : []),
     ['Yumurtalar', 'Meydana git', '#ff7a59', <Egg key="i" />, teleportPlaza],
+    ['Görevler', 'Ödül kazan', '#ff8f1c', <ScrollText key="i" />, go('quests'), undefined, b.quests],
+    ['Hediyeler', 'Her gün', '#ff5fa8', <Gift key="i" />, go('gifts'), undefined, b.gifts],
+    ['Şans Çarkı', 'Çevir', '#ff4fa8', <Dices key="i" />, go('wheel'), undefined, b.wheel],
     ['Petler', 'Takımın', '#ff8f70', <PawPrint key="i" />, go('pets')],
     ['Işınlan', 'Bölgeler', '#4fc3ff', <MapIcon key="i" />, go('teleport')],
     ['Banka', 'Faiz ve kasa', '#2fae6e', <Landmark key="i" />, go('bank')],
     ['Yükselt', 'Güçlen', '#5fd068', <ArrowUpCircle key="i" />, go('upgrades')],
     ['İksirler', 'Boost', '#ff7fc4', <FlaskConical key="i" />, go('boosts')],
     ['Index', 'Koleksiyon', '#b45cff', <BookOpen key="i" />, go('index')],
+    ['Başarılar', 'Yıldızlar', '#f0a800', <Award key="i" />, go('ach'), undefined, b.ach],
+    ['Kule', 'Kat kat', '#6a4fd1', <TowerControl key="i" />, go('tower')],
+    ['Yarış', 'Madalya', '#2f8fe0', <Flag key="i" />, go('race')],
+    ['Altın Yap', '5 pet → 1', '#e0a100', <Sparkles key="i" />, go('golden')],
+    ['Gökkuşağı', '5 altın → 1', '#e05fc0', <Sparkles key="i" />, go('rainbow')],
+    ['Görünüş', 'Kıyafet', '#4fc3ff', <Shirt key="i" />, go('look')],
+    ['Yeniden Doğ', 'Güçlen', '#b45cff', <RefreshCw key="i" />, go('rebirth'), undefined, b.rebirth],
     ['Kodlar', 'Ödül al', '#ffb52e', <Ticket key="i" />, go('codes')],
     ['En İyiler', 'En güçlüleri tak', '#f0a800', <Sparkles key="i" />, then(equipBest)],
     ['Oto Saldırı', farm ? 'Açık' : 'Kapalı', farm ? '#3fc562' : '#a59bb3', <Crosshair key="i" />, toggleFarm, farm],
@@ -503,11 +516,12 @@ function MenuPanel() {
     ['Yardım', 'Tuşlar', '#6fa8c9', <HelpCircle key="i" />, then(() => useUI.setState({ help: true }))],
   ]
   return (
-    <Panel title="Menü" icon={<Menu size={28} strokeWidth={4} />} color="#ff7a59">
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-2.5">
-        {items.map(([name, note, color, icon, fn, on]) => (
+    <Panel title="Menü" icon={<Menu size={28} strokeWidth={4} />} color="#ff7a59" wide>
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 sm:gap-2.5 md:grid-cols-6">
+        {items.map(([name, note, color, icon, fn, on, badge]) => (
           <button key={name} aria-pressed={on} onClick={fn} style={{ background: color }}
             className="stitch flex min-h-24 flex-col items-center justify-center gap-0.5 rounded-2xl border-4 border-ink p-1 text-white shadow-[0_4px_0_#3b2a4a] transition-transform hover:brightness-110 active:scale-95 [&>svg]:h-9 [&>svg]:w-9 [&>svg]:stroke-[3]">
+            {!!badge && <span className="absolute -right-1.5 -top-1.5 z-10 grid h-7 min-w-7 place-items-center rounded-full border-[3px] border-ink bg-[#ff3f5f] px-1 text-sm font-extrabold">{badge}</span>}
             {icon}
             <span className="outline-text outline-sm text-base font-extrabold leading-tight">{name}</span>
             <span className="rounded-md bg-ink/60 px-1.5 text-xs font-bold leading-tight">{note}</span>
@@ -531,6 +545,15 @@ export function Panels() {
     case 'bank': return <BankPanel />
     case 'menu': return <MenuPanel />
     case 'admin': return <AdminPanel />
+    case 'quests': return <QuestsPanel />
+    case 'gifts': return <GiftsPanel />
+    case 'wheel': return <WheelPanel />
+    case 'ach': return <AchPanel />
+    case 'look': return <LookPanel />
+    case 'rebirth': return <RebirthPanel />
+    case 'tower': return <TowerPanel />
+    case 'race': return <RacePanel />
+    case 'npc': return <NpcPanel />
     case 'golden':
     case 'rainbow': return <MachinePanel key={p} kind={p} />
     default: return null

@@ -1,12 +1,14 @@
 import { sfx } from '../audio/sfx'
 import { CODES, fmt } from '../data/meta'
 import { EGG_BY_ID, rollEgg } from '../data/eggs'
-import { PET_BY_ID, SHINY_CHANCE } from '../data/pets'
+import { bestNormalPower, PET_BY_ID, petPower, SHINY_CHANCE } from '../data/pets'
 import type { Variant } from '../data/types'
 import { WORLDS, zoneCost, zoneCurrency, ZONES } from '../data/worlds'
-import { adm, luckMult, maxPets, newPet, useGame } from '../store/game'
+import { adm, luckMult, maxEquip, maxPets, newPet, useGame } from '../store/game'
 import { toast, useUI, type HatchResult } from '../store/ui'
 import { collectAll, ensureBreakables, syncPets } from './combat'
+import { quitModes } from './events'
+import { applyRebirth, readKey } from './progress'
 import { GATE_HALF, PLAZA, zoneCz, zoneSpawn, ZL } from './layout'
 import { burst, rt } from './runtime'
 
@@ -20,6 +22,8 @@ export function placePlayer(p: [number, number, number]) {
   rt.pets.forEach((o, i) => o.pos.set(p[0] + Math.sin(i * 2) * 3, p[1], p[2] + 3))
 }
 export function enterWorld(w: number, at: [number, number, number]) {
+  quitModes()
+  if (useUI.getState().hatch) useUI.setState({ hatch: null })
   if (rt.world !== w) {
     if (rt.world >= 0) collectAll()
     rt.world = w
@@ -73,7 +77,7 @@ export function unlockZone(z: number) {
     toast(`${fmt(cost - g.coins[cur])} ${WORLDS[cur].currency} daha gerekli`, 'bad')
     return
   }
-  useGame.setState({ maxZone: z })
+  useGame.setState({ maxZone: z, stats: { ...g.stats, bestZone: Math.max(z, g.stats.bestZone ?? 0) } })
   sfx.unlock()
   toast(`${ZONES[z].name} açıldı!`, 'good')
   if (ZONES[z].world === rt.world) {
@@ -119,6 +123,7 @@ export function hatchEgg(eggId: string, want: number, auto = false): boolean {
     return false
   }
   const luck = luckMult(g)
+  rt.skip = false
   const known = new Set(g.index)
   const results: HatchResult[] = Array.from({ length: n }, () => {
     const id = rollEgg(egg, luck)
@@ -131,9 +136,18 @@ export function hatchEgg(eggId: string, want: number, auto = false): boolean {
     return { pet, isNew, deleted }
   })
   g.addPets(results.filter((r) => !r.deleted).map((r) => r.pet), results.map((r) => r.pet.d))
+  // boş slot varsa ya da takımdan güçlüyse kendiliğinden takılır
+  autoEquip()
   useGame.setState((s) => ({ stats: { ...s.stats, eggs: s.stats.eggs + n } }))
   useUI.setState({ hatch: { key: ++key, eggId, results, fast: auto }, hatchPhase: 'shake', panel: null })
   return true
+}
+function autoEquip() {
+  const s = useGame.getState()
+  const best = bestNormalPower(s.pets)
+  const worst = Math.min(...s.pets.filter((p) => s.equipped.includes(p.u)).map((p) => petPower(p, best)))
+  const free = s.equipped.length < maxEquip(s) && s.pets.length > s.equipped.length
+  if (free || (s.settings.autoBest && s.pets.some((p) => !s.equipped.includes(p.u) && petPower(p, best) > worst * 1.001))) s.equipBest()
 }
 export function finishHatch() {
   const ui = useUI.getState()
@@ -261,9 +275,14 @@ export function interact() {
   else if (n.type === 'portal') {
     if (n.zone! > useGame.getState().maxZone) unlockZone(n.zone!)
     else teleportZone(n.zone!)
+  } else if (n.type === 'npc') {
+    const s = useGame.getState()
+    if (!s.stats['talk' + n.zone]) s.count('talk' + n.zone)
+    sfx.click()
+    useUI.setState({ panel: 'npc', npc: n.zone!, from: null })
   } else if (n.type === 'panel') {
     sfx.click()
-    useUI.setState({ panel: n.panel! })
+    useUI.setState({ panel: n.panel!, from: null })
   } else warp(n.to!)
 }
 export function warp(to: [number, number, number]) {
@@ -292,6 +311,17 @@ export function redeem(raw: string): { ok: boolean; text: string; pet?: string; 
   } else sfx.unlock()
   if (r.hints) useUI.setState({ hints: true })
   return { ok: true, text: r.text, pet: r.pet }
+}
+export function rebirth() {
+  collectAll()
+  if (!applyRebirth()) return sfx.error()
+  rt.world = -1
+  enterWorld(0, zoneSpawn(0))
+  rt.cam.yaw = 0
+  rt.yaw = Math.PI
+  useUI.setState({ panel: null, from: null })
+  sfx.fanfare(3)
+  banner(`${readKey(useGame.getState(), 'rebirth')}. Doğuş`, 'YENİDEN DOĞDUN')
 }
 export function resetGame() {
   toggleFly(false)

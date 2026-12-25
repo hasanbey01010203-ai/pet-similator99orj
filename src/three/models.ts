@@ -242,6 +242,19 @@ export const breakGeo = (kind: BreakKind, c1: string, c2: string): Built =>
         }
         b.add(new THREE.OctahedronGeometry(0.62), '#7df9ff', [0, 1.35, 0], [0, 0.5, 0], [0.9, 1.2, 0.9], true)
         break
+      case 'pinata': {
+        const cols = ['#ff5f8a', '#ffd23f', '#4fc3ff', '#5fd068', '#b45cff']
+        for (let i = 0; i < 6; i++) b.add(box(1.3, 0.3, 2.5), cols[i % 5], [0, 1.35 + i * 0.27, 0], [0, 0, 0], [1 + (i % 2) * 0.06, 1, 1 + (i % 2) * 0.04])
+        for (let i = 0; i < 5; i++) b.add(box(0.9, 0.3, 0.9), cols[(i + 2) % 5], [0, 2.7 + i * 0.27, 1.15 + i * 0.05], [0, 0, 0], [1 + (i % 2) * 0.08, 1, 1])
+        b.add(box(0.75, 0.6, 0.8), '#ffd23f', [0, 3.5, 1.95])
+        for (const x of [-0.3, 0.3]) {
+          b.add(G.cone(0.2, 0.7, 5), '#ff5f8a', [x, 4.35, 1.2])
+          b.add(G.ball(0.13, 3), '#3b2a4a', [x * 1.55, 3.7, 1.7])
+          for (const z of [-0.9, 0.9]) for (let i = 0; i < 4; i++) b.add(box(0.42, 0.33, 0.42), cols[(i + (z > 0 ? 1 : 3)) % 5], [x * 1.5, 0.17 + i * 0.32, z])
+        }
+        b.add(box(0.2, 0.9, 0.5), '#4fc3ff', [0, 2.6, -1.4], [0.6, 0, 0])
+        break
+      }
       case 'mini':
       case 'boss': {
         const boss = kind === 'boss'

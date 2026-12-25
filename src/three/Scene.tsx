@@ -4,11 +4,12 @@ import * as THREE from 'three'
 import { initAudio } from '../audio/sfx'
 import { ZONES, type Theme } from '../data/worlds'
 import { stopAuto } from '../game/actions'
-import { pickBreakable, tick } from '../game/systems'
+import { pick, tick } from '../game/systems'
 import { rt } from '../game/runtime'
 import { useGame } from '../store/game'
 import { useUI } from '../store/ui'
 import { BreakablesView, LootView, PetsView, Player } from './Actors'
+import { Ambient, Clouds, EventsView, Guide, RaceView } from './Extras'
 import { HatchView } from './Hatch'
 import { drawOverlay } from './overlay'
 import { makeEnv, rainbowTime, setMetalEnv } from './petModel'
@@ -172,7 +173,8 @@ function Pointer() {
       if (!p || p.moved >= 6 || p.btn !== 0 || e.type === 'pointercancel') return
       const r = el.getBoundingClientRect()
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, (-(e.clientY - r.top) / r.height) * 2 + 1), camera)
-      if (!useUI.getState().hatch) pickBreakable(ray.ray)
+      if (useUI.getState().hatch) rt.skip = true
+      else pick(ray.ray)
     }
     const zoom = (d: number) => (rt.cam.dist = THREE.MathUtils.clamp(rt.cam.dist + d, 5, 34))
     const wheel = (e: WheelEvent) => {
@@ -221,6 +223,11 @@ export function Scene() {
         <LootView key={'l' + world} world={world} />
         <Player />
         <PetsView />
+        <EventsView />
+        <RaceView />
+        <Guide />
+        <Clouds />
+        {quality !== 'low' && <Ambient />}
         <HatchView />
       </Canvas>
       <canvas ref={overlay} className="pointer-events-none absolute inset-0 h-full w-full" />

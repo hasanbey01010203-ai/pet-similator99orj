@@ -22,6 +22,8 @@ npm run build    # tip denetimi + dist/ çıktısı
 | M | Menü (petler, banka, ışınlanma, kodlar ve diğerleri) |
 | E | Yumurta aç, kapı aç, makine/kiosk kullan |
 | Q | Ücretsiz hoverboard |
+| G | Coşku doluysa patlat (12 saniye 2 kat hasar) |
+| Petine tıkla | Sev |
 | F / B / R | Otomatik saldırı / en iyileri tak / Dev pete bin |
 | P / V | Admin menüsü / uçma (yalnızca admin modu açıkken; Boşluk yükseltir, Shift alçaltır) |
 
@@ -44,3 +46,12 @@ Dokunmatik cihazlarda ekranda yürüme çubuğu ve zıplama düğmesi çıkar.
 
 - Tüm bölge yumurtaları başlangıcın arkasındaki meydanda durur. Bölgesi açılmamış yumurta kilitlidir.
 - Bankaya yatırılan coin dakikada bir faiz kazandırır; oyun kapalıyken en fazla 2 saatlik faiz işler. Seviye yükseldikçe faiz oranı ve pet kasası büyür.
+
+## İçerik
+
+- Başlangıçta üç petten biri seçilir; ekranın üstündeki ana görev (40 adım) sıradaki işi söyler, sarı ok ve ışık yerini gösterir.
+- Her bölgede tırmanılan bir simge yapı, üç görev veren bir kasabalı ve 3 Gizli Yıldız vardır.
+- Hoverboard yarışı, Sonsuz Kule, Şans Çarkı, günlük hediyeler ve görevler, başarılar, kıyafetler.
+- Oynarken kendiliğinden başlayan beş etkinlik: Coin Yağmuru, Altın Dalgası, Piñata, Coin Hırsızı, Hediye Balonları.
+- 12 bölge bitince Yeniden Doğuş kalıcı güç verir ve yolculuğu baştan açar.
+- Oyun iki sekmede açılırsa son açılan sürer, önceki durur; kayıtlar karışmaz.

@@ -148,6 +148,15 @@ export const sfx = {
     const ch = [0, 4, 7, 11, 14, 17]
     for (let i = 0; i <= Math.min(5, rank + 1); i++) tone(semi(523, ch[i]), 0.05 + i * 0.07, 0.5, 0.12, 'triangle')
   },
+  win() {
+    if (!on() || !gate('win', 200)) return
+    ;[0, 4, 7, 12, 7, 12, 16].forEach((n, i) => tone(semi(587, n), i * 0.075, 0.28, 0.12, 'triangle'))
+  },
+  boing(k = 1) {
+    if (!on()) return
+    tone(160 * k, 0, 0.32, 0.22, 'sine', 620 * k)
+    tone(320 * k, 0.03, 0.2, 0.07, 'triangle', 900 * k)
+  },
   fanfare(level: number) {
     if (!on()) return
     const base = level === 3 ? 196 : level === 2 ? 233 : 262

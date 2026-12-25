@@ -5,6 +5,7 @@ import { bestNormalPower, PET_BY_ID, petPower, TIERS, zoneScale } from '../data/
 import { WORLDS } from '../data/worlds'
 import { coinMult, damageMult, teamPower, useGame } from '../store/game'
 import { toast } from '../store/ui'
+import { addRage, specialBroken } from './events'
 import { bossPos, LAYOUTS, zoneCz } from './layout'
 import { burst, rt, type Breakable, type BreakKind, type Loot, type PetRt } from './runtime'
 
@@ -15,6 +16,7 @@ export const KINDS: Record<BreakKind, { name: string; hp: number; r: number; h: 
   safe: { name: 'Teneke Kasa', hp: 420, r: 1.6, h: 1.9, weight: 9, coin: 0.56, gems: 4, gemChance: 0.4, respawn: 8, bits: 12, colors: ['#2f6fd0', '#ffd23f', '#dbe8ff'] },
   gems: { name: 'Gem Yığını', hp: 180, r: 1.4, h: 1.5, weight: 11, coin: 0.05, gems: 6, gemChance: 1, respawn: 8, bits: 8, colors: ['#7df9ff', '#ff9de6', '#ffffff'] },
   mini: { name: 'Mini Sandık', hp: 1100, r: 1.8, h: 2, weight: 4, coin: 0.62, gems: 14, gemChance: 1, respawn: 14, bits: 18, colors: ['#c93b6b', '#ffd23f'] },
+  pinata: { name: 'Piñata', hp: 1, r: 1.8, h: 3.6, weight: 0, coin: 0, gems: 0, gemChance: 0, respawn: 9, bits: 26, colors: ['#ff5f8a', '#ffd23f', '#4fc3ff', '#5fd068'] },
   boss: { name: 'BOSS SANDIK', hp: 12000, r: 4.2, h: 5.5, weight: 0, coin: 0.68, gems: 70, gemChance: 1, respawn: 60, bits: 46, colors: ['#7a3fd1', '#ffd23f', '#ff7be0', '#ffffff'] },
 }
 export const BOSS_NAMES = ['Çayır Boss Sandığı', 'Kıyı Boss Sandığı', 'Maden Boss Sandığı', 'Dev Buz Sandığı', 'Koru Boss Sandığı', 'Harabe Boss Sandığı', 'Bulut Boss Sandığı', 'Şehir Boss Sandığı', 'Lab Boss Sandığı', 'Çekirdek Boss Sandığı', 'Uçurum Boss Sandığı', 'Ulu Kozmik Sandık']
@@ -37,6 +39,7 @@ function place(b: Breakable) {
       b.x = (Math.random() - 0.5) * 56
       b.z = cz + 15 - Math.random() * 50
       if (Math.hypot(b.x - bx, b.z - bz) < 8.5) continue
+      if (LAYOUTS[rt.world].keep.some((k) => b.x > k.x0 && b.x < k.x1 && b.z > k.z0 && b.z < k.z1)) continue
       if (Math.abs(b.x) < 9 && b.z < cz - 31) continue
       if (b.x > 25 && b.z < cz - 28) continue
       if (LAYOUTS[rt.world].circles.some((c) => Math.hypot(c.x - b.x, c.z - b.z) < c.r + 2)) continue
@@ -47,6 +50,7 @@ function place(b: Breakable) {
   const hpScale = b.boss && b.zone === 11 ? 3 : 1
   b.max = b.hp = Math.round(KINDS[b.kind].hp * zoneScale(b.zone) * hpScale)
   b.alive = true
+  b.gold = rt.ev?.id === 'gold' && rt.ev.z === b.zone
   b.born = rt.t
   b.shake = 0
   b.shown = 0
@@ -84,7 +88,19 @@ function shatter(b: Breakable) {
   sfx.pop(b.boss || b.kind === 'mini')
   if (b.boss) rt.cam.shake = Math.max(rt.cam.shake, 0.7)
   burst(b.x, k.h * 0.5, b.z, b.boss ? 60 : 14, k.colors, b.boss ? 14 : 7, b.boss ? 0.45 : 0.24)
-  const coins = Math.round(b.max * k.coin * coinMult(g))
+  g.count('k_' + b.kind)
+  if (b.special) {
+    if (rt.manual === b) rt.manual = null
+    if (b.special === 'pinata') spill(b.x, 2.4, b.z, 1000 * zoneScale(b.zone), 0, k.bits, 10)
+    specialBroken(b)
+    return
+  }
+  if (b.boss) {
+    g.count('boss' + b.zone)
+    g.count('bosses')
+  }
+  addRage(b.boss ? 0.35 : b.kind === 'mini' ? 0.12 : 0.028)
+  const coins = Math.round(b.max * k.coin * coinMult(g) * (b.gold ? 3 : 1))
   const gems = Math.random() < k.gemChance ? Math.round(k.gems * (1 + b.zone * 0.45)) : 0
   spill(b.x, k.h * 0.6, b.z, coins, gems, k.bits, b.boss ? 11 : 6.5)
   const drop = b.boss ? 0.5 : b.kind === 'mini' ? 0.12 : 0
@@ -93,7 +109,7 @@ function shatter(b: Breakable) {
     useGame.setState((s) => ({ potions: { ...s.potions, [id]: s.potions[id] + 1 } }))
     toast(`${BOOSTS[id].name} düştü!`, 'good')
   }
-  useGame.setState((s) => ({ stats: { ...s.stats, broken: s.stats.broken + 1 } }))
+  g.count('broken')
 }
 function spill(x: number, y: number, z: number, coins: number, gems: number, bits: number, pow: number) {
   const gb = gems > 0 ? Math.min(gems, Math.max(1, Math.round(bits / 3))) : 0
@@ -119,7 +135,7 @@ function spill(x: number, y: number, z: number, coins: number, gems: number, bit
 export function updateBreakables(dt: number) {
   for (const b of rt.breakables) {
     if (b.shake > 0) b.shake = Math.max(0, b.shake - dt * 5)
-    if (!b.alive && rt.t >= b.respawn) place(b)
+    if (!b.alive && !b.special && rt.t >= b.respawn) place(b)
   }
 }
 
@@ -217,7 +233,7 @@ const HIT_EVERY = 0.55
 const cands: { b: Breakable; d: number }[] = []
 export function updatePets(dt: number) {
   const g = useGame.getState()
-  const mult = damageMult(g)
+  const mult = damageMult(g) * (rt.rageT > 0 ? 2 : 1)
   const farm = g.settings.autoFarm
   // hedef adayları
   cands.length = 0
@@ -356,6 +372,8 @@ export function updatePets(dt: number) {
 /** Nesneye tıklama: tüm petleri yönlendirir, oyuncu da küçük bir vuruş yapar */
 export function commandPets(b: Breakable) {
   rt.manual = b
+  useGame.getState().count('clicks')
+  addRage(0.012)
   rt.pets.forEach((p) => (p.target = b))
   hurt(b, 2 + teamPower(useGame.getState()) * 0.15, '#ffb3dc')
 }

@@ -38,6 +38,7 @@ export function drawOverlay(c: CanvasRenderingContext2D, cam: THREE.Camera, W: n
   c.textBaseline = 'middle'
   c.lineJoin = 'round'
 
+  const me = proj(rt.pos.x, rt.pos.y + 2 + rt.rideY, rt.pos.z)
   // can barları
   for (const b of rt.breakables) {
     if (!b.alive) continue
@@ -46,7 +47,9 @@ export function drawOverlay(c: CanvasRenderingContext2D, cam: THREE.Camera, W: n
     const k = KINDS[b.kind]
     const p = proj(b.x, k.h * (b.boss && b.zone === 11 ? 1.6 : 1.15) + 0.8, b.z)
     if (!p || p.x < -80 || p.x > W + 80) continue
-    const s = THREE.MathUtils.clamp(22 / p.d, 0.45, 1.15) * (b.boss ? 1.7 : 1)
+    // oyuncunun yüzüne denk gelen bar silikleşir
+    c.globalAlpha = me && Math.abs(p.x - me.x) < 70 && Math.abs(p.y - me.y) < 46 ? 0.25 : 1
+    const s = THREE.MathUtils.clamp(22 / p.d, 0.45, 1.15) * (b.boss || b.special ? 1.7 : 1)
     const w = 92 * s
     const h = 17 * s
     c.fillStyle = INK
@@ -65,8 +68,9 @@ export function drawOverlay(c: CanvasRenderingContext2D, cam: THREE.Camera, W: n
       c.fill()
     }
     if (s > 0.6) text(fmt(Math.max(1, b.hp)), p.x, p.y + 1, 14 * s, '#ffffff')
-    if (b.boss) text(BOSS_NAMES[b.zone], p.x, p.y - 24 * s, 17 * s, '#ffe14d')
+    if (b.boss || b.special) text(b.special === 'tower' ? `${rt.tower?.floor ?? ''}. Kat` : b.special ? 'Piñata' : BOSS_NAMES[b.zone], p.x, p.y - 24 * s, 17 * s, '#ffe14d')
   }
+  c.globalAlpha = 1
   // uçan hasar sayıları
   for (let i = rt.nums.length - 1; i >= 0; i--) {
     const n = rt.nums[i]
@@ -81,6 +85,20 @@ export function drawOverlay(c: CanvasRenderingContext2D, cam: THREE.Camera, W: n
     const size = THREE.MathUtils.clamp((520 / p.d) * n.size, 13, 46) * (t < 0.15 ? 0.6 + t * 4 : 1.2 - t * 0.35)
     c.globalAlpha = t > 0.6 ? (1 - t) / 0.4 : 1
     text(n.text, p.x + n.dx * t, p.y - 70 * Math.sin(t * 1.5), size, n.color)
+    c.globalAlpha = 1
+  }
+  // sevilen petin kalpleri
+  for (let i = rt.hearts.length - 1; i >= 0; i--) {
+    const o = rt.hearts[i]
+    o.age += dt
+    if (o.age > 1) {
+      rt.hearts.splice(i, 1)
+      continue
+    }
+    const p = o.age > 0 ? proj(o.x, o.y + o.age * 1.6, o.z) : null
+    if (!p) continue
+    c.globalAlpha = Math.min(1, (1 - o.age) * 2)
+    text('♥', p.x, p.y, THREE.MathUtils.clamp(420 / p.d, 16, 40), '#ff5f8a')
     c.globalAlpha = 1
   }
   if (conf.length) {

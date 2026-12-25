@@ -1,11 +1,11 @@
-import { X } from 'lucide-react'
+import { ArrowLeft, X } from 'lucide-react'
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react'
 import { sfx } from '../audio/sfx'
 import { fmt } from '../data/meta'
 import { PET_BY_ID, RARITIES, TIERS } from '../data/pets'
 import type { OwnedPet, Variant } from '../data/types'
 import { WORLDS } from '../data/worlds'
-import { setPanel } from '../store/ui'
+import { backPanel, setPanel, useUI } from '../store/ui'
 import { usePetThumb } from '../three/thumbs'
 
 export const isTouch = matchMedia('(pointer: coarse)').matches
@@ -54,10 +54,16 @@ export const Cost = ({ world, n, gem }: { world?: number; n: number; gem?: boole
 )
 
 export function Panel({ title, icon, color, children, wide }: { title: string; icon: ReactNode; color: string; children: ReactNode; wide?: boolean }) {
+  const from = useUI((s) => s.from)
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center bg-ink/45 p-2 sm:p-6" onPointerDown={(e) => e.target === e.currentTarget && setPanel(null)}>
       <div role="dialog" aria-label={title} className={`anim-pop stitch stitch-dark flex max-h-full w-full flex-col rounded-[28px] border-4 border-ink bg-cream shadow-[0_8px_0_#3b2a4a] ${wide ? 'max-w-4xl' : 'max-w-xl'}`}>
         <div className="stitch relative z-10 -mx-1 -mt-1 flex items-center gap-2 rounded-[28px] border-4 border-ink px-4 py-1.5" style={{ background: color }}>
+          {from && (
+            <button aria-label="Menüye dön" onClick={() => { sfx.click(); backPanel() }} className="relative z-10 grid h-10 w-10 place-items-center rounded-xl border-4 border-ink bg-[#4fc3ff] text-white transition-transform hover:brightness-110 active:scale-90">
+              <ArrowLeft size={22} strokeWidth={4} />
+            </button>
+          )}
           <span className="text-white drop-shadow-[0_2px_0_#3b2a4a]">{icon}</span>
           <h2 className="outline-text flex-1 text-2xl font-extrabold">{title}</h2>
           <button aria-label="Kapat" onClick={() => { sfx.click(); setPanel(null) }} className="relative z-10 grid h-10 w-10 place-items-center rounded-xl border-4 border-ink bg-[#ff5f6d] text-white transition-transform hover:brightness-110 active:scale-90">
@@ -97,7 +103,8 @@ export function Badges({ p }: { p: Pick<OwnedPet, 'd' | 'v' | 's'> }) {
     </span>
   )
 }
-export const petTitle = (p: Pick<OwnedPet, 'd' | 'v' | 's'>) =>
+export const petTitle = (p: Pick<OwnedPet, 'd' | 'v' | 's' | 'n'>) =>
+  p.n ||
   [p.s && 'Parıltılı', p.v === 'golden' && 'Altın', p.v === 'rainbow' && 'Gökkuşağı', PET_BY_ID[p.d].name].filter(Boolean).join(' ')
 export const RarityTag = ({ id }: { id: string }) => {
   const r = PET_BY_ID[id].rarity

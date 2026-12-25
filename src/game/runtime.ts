@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { Tier } from '../data/types'
 
 /** Kare başına değişen her şey burada, React dışında tutulur. */
-export type BreakKind = 'pile' | 'tower' | 'crate' | 'safe' | 'gems' | 'mini' | 'boss'
+export type BreakKind = 'pile' | 'tower' | 'crate' | 'safe' | 'gems' | 'mini' | 'boss' | 'pinata'
 export interface Breakable {
   kind: BreakKind
   zone: number
@@ -17,6 +17,9 @@ export interface Breakable {
   born: number
   shake: number
   shown: number
+  /** altın dalgasında para katı */
+  gold?: boolean
+  special?: 'pinata' | 'tower'
 }
 export interface PetRt {
   u: string
@@ -35,6 +38,8 @@ export interface PetRt {
 export interface Loot { kind: 0 | 1; pos: THREE.Vector3; vel: THREE.Vector3; age: number; coins: number; gems: number; rot: number; pull: boolean }
 export interface Scrap { pos: THREE.Vector3; vel: THREE.Vector3; age: number; life: number; color: THREE.Color; size: number }
 export interface DmgNum { x: number; y: number; z: number; text: string; age: number; color: string; size: number; dx: number }
+
+export type EventId = 'rain' | 'gold' | 'pinata' | 'thief' | 'balloon'
 
 export const rt = {
   t: 0,
@@ -66,6 +71,19 @@ export const rt = {
   petsVersion: 0,
   panelT: 0,
   portalOpen: false,
+  /** Coşku dolumu 0-1 ve kalan süre */
+  rage: 0,
+  rageT: 0,
+  /** sürpriz etkinlik */
+  ev: null as { id: EventId; z: number; t: number; acc: number } | null,
+  evNext: 55,
+  thief: { x: 0, z: 0, yaw: 0, on: false, phase: 0 },
+  balloons: [] as { x: number; y: number; z: number; c: number; ph: number }[],
+  hearts: [] as { x: number; y: number; z: number; age: number }[],
+  race: null as { rings: [number, number][]; i: number; t: number; wait: number } | null,
+  tower: null as { floor: number; left: number; pause: number; from: [number, number, number] } | null,
+  /** kutlamayı geçme isteği */
+  skip: false,
   /** karede biriken kazanç; mağazaya topluca yazılır */
   bankC: 0,
   bankG: 0,

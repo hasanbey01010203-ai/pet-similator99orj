@@ -8,50 +8,13 @@ import { WORLDS } from '../data/worlds'
 import { KINDS } from '../game/combat'
 import { rt, type BreakKind } from '../game/runtime'
 import { useGame } from '../store/game'
-import { ball, box, facePatch, GB, pillow, torus, type Built } from './geo'
+import { dollFace, useDoll } from './Doll'
+import { ball, box, GB, pillow, torus } from './geo'
 import { breakGeo, coinGeo, gemGeo } from './models'
 import { animatePet, createPet, disposePet, feltMat, glowMat, type PetObj } from './petModel'
-import { faceTex } from './textures'
 import { Model } from './World'
 
 const PI = Math.PI
-// ---------------------------------------------------------------- oyuncu: düğme gözlü bez bebek
-const doll = (() => {
-  let v: { head: Built; torso: Built; arm: Built; leg: Built; face: THREE.BufferGeometry } | null = null
-  return () => {
-    if (v) return v
-    const h = new GB()
-    h.add(pillow(0.46, 0.44, 0.42, 3.4, 6), '#ffd9b3', [0, 0.44, 0])
-    for (let i = 0; i < 26; i++) {
-      const a = i * 2.4
-      const y = 1 - (i / 26) * 1.15
-      const q = Math.sqrt(Math.max(0, 1 - y * y))
-      if (Math.sin(a) * q > 0.3 && y < 0.62) continue
-      h.add(ball(0.17, 3), i % 3 ? '#e8622c' : '#ff8a4a', [Math.cos(a) * q * 0.46, 0.5 + y * 0.42, Math.sin(a) * q * 0.42 - 0.03])
-    }
-    h.add(pillow(0.2, 0.13, 0.07, 2, 4), '#4fd0c0', [0.3, 0.95, 0.12], [0, 0, 0.5])
-    h.add(pillow(0.2, 0.13, 0.07, 2, 4), '#4fd0c0', [0.02, 0.98, 0.12], [0, 0, -0.3])
-    const t = new GB()
-    t.add(pillow(0.48, 0.52, 0.3, 4.5, 6), '#ffd84f', [0, 0.5, 0])
-    t.add(pillow(0.5, 0.33, 0.32, 5, 5), '#3f6fd6', [0, 0.26, 0])
-    t.add(pillow(0.27, 0.24, 0.05, 6, 4), '#3f6fd6', [0, 0.62, 0.29])
-    for (const x of [-0.2, 0.2]) {
-      t.add(box(0.09, 0.4, 0.05), '#3f6fd6', [x, 0.86, 0.23], [-0.35, 0, 0])
-      t.add(ball(0.06, 3), '#ffffff', [x, 0.76, 0.33])
-    }
-    t.add(pillow(0.13, 0.11, 0.03, 6, 3), '#ff7fa8', [0, 0.6, 0.35], [0, 0, 0.12])
-    const a = new GB()
-    a.add(pillow(0.16, 0.2, 0.16, 4, 4), '#ffd84f', [0, -0.14, 0])
-    a.add(pillow(0.14, 0.32, 0.14, 4, 4), '#ffd9b3', [0, -0.42, 0])
-    a.add(torus(0.15, 0.03, 4, 10), '#ffffff', [0, -0.33, 0], [PI / 2, 0, 0])
-    const l = new GB()
-    l.add(pillow(0.19, 0.34, 0.19, 4, 4), '#3f6fd6', [0, -0.3, 0])
-    l.add(pillow(0.2, 0.15, 0.27, 3, 4), '#ff5f6d', [0, -0.66, 0.06])
-    l.add(box(0.36, 0.06, 0.46), '#ffffff', [0, -0.79, 0.06])
-    return (v = { head: h.build(), torso: t.build(), arm: a.build(), leg: l.build(), face: facePatch(0.46, 0.44, 0.42) })
-  }
-})()
-
 function Board() {
   const id = useGame((s) => s.settings.board)
   const c = BOARDS.find((b) => b.id === id)!.colors
@@ -80,9 +43,10 @@ export function Player() {
   const legL = useRef<THREE.Group>(null)
   const legR = useRef<THREE.Group>(null)
   const head = useRef<THREE.Group>(null)
-  const d = doll()
+  const look = useGame((s) => s.look)
+  const d = useDoll(look)
   const k = useRef({ ph: 0, h: 0, amp: 0 })
-  const face = useMemo(() => new THREE.MeshBasicMaterial({ map: faceTex('happy', '#5a2a1a', '#ff9d8a', false), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), [])
+  const face = dollFace()
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.05)
     const s = k.current
@@ -118,6 +82,7 @@ export function Player() {
         </group>
         <group position-y={0.86}>
           <Model g={d.torso} />
+          {d.back && <Model g={d.back} />}
           <group ref={head} position-y={1.0}>
             <Model g={d.head} />
             <mesh geometry={d.face} material={face} position-y={0.44} />
@@ -210,6 +175,8 @@ export function PetsView() {
 
 // ---------------------------------------------------------------- kırılabilir nesneler
 const KIND_LIST = Object.keys(KINDS) as BreakKind[]
+const GOLD = new THREE.Color(1.6, 1.15, 0.25)
+const WHITE = new THREE.Color(1, 1, 1)
 const dummy = new THREE.Object3D()
 export function BreakablesView({ world }: { world: number }) {
   const w = WORLDS[world]
@@ -231,6 +198,8 @@ export function BreakablesView({ world }: { world: number }) {
       dummy.updateMatrix()
       refs.current[b.kind + 's']?.setMatrixAt(i, dummy.matrix)
       refs.current[b.kind + 'g']?.setMatrixAt(i, dummy.matrix)
+      refs.current[b.kind + 's']?.setColorAt(i, b.gold ? GOLD : WHITE)
+      refs.current[b.kind + 'g']?.setColorAt(i, b.gold ? GOLD : WHITE)
     }
     for (const k of KIND_LIST)
       for (const x of ['s', 'g']) {
@@ -238,6 +207,7 @@ export function BreakablesView({ world }: { world: number }) {
         if (!m) continue
         m.count = n[k] ?? 0
         m.instanceMatrix.needsUpdate = true
+        if (m.instanceColor) m.instanceColor.needsUpdate = true
       }
   })
   return (

@@ -110,5 +110,7 @@ export const SECRETS = [
 ]
 
 /** Bölge açma ücreti; bir önceki bölgenin para birimiyle ödenir */
-export const zoneCost = (z: number) => (z === 0 ? 0 : Math.round(3000 * Math.pow(5.4, z - 1)))
+/** kapının ağırlığı: ilk kapılar çabuk, sonrakiler giderek uzun sürer */
+const GATE = [0, 1.3, 7, 15, 26, 30, 42, 58, 60, 78, 95, 100]
+export const zoneCost = (z: number) => (z === 0 ? 0 : Math.round(3000 * Math.pow(5, z - 1) * GATE[z]))
 export const zoneCurrency = (z: number) => ZONES[Math.max(0, z - 1)].world

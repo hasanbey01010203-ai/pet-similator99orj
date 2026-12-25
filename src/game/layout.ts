@@ -1,5 +1,6 @@
 import { WORLDS, ZONES, type DecorKind } from '../data/worlds'
 import type { PanelId } from '../store/ui'
+import { LANDMARKS, LM_AT, SIDE_PARTS, SIDE_X, STARS, type Mover, type Pad, type Part, type Star } from './landmarks'
 
 export const ZW = 76
 export const ZL = 92
@@ -7,11 +8,11 @@ const HW = ZW / 2
 const HL = ZL / 2
 
 export interface Floor { x: number; z: number; hx: number; hz: number; y: number }
-export interface Box { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; cam?: boolean; gate?: number }
+export interface Box { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; cam?: boolean; gate?: number; step?: boolean }
 export interface Circle { x: number; z: number; r: number }
 export interface Interact {
   id: string
-  type: 'egg' | 'gate' | 'portal' | 'panel' | 'warp'
+  type: 'egg' | 'gate' | 'portal' | 'panel' | 'warp' | 'npc'
   x: number
   y: number
   z: number
@@ -30,6 +31,11 @@ export interface Layout {
   circles: Circle[]
   interacts: Interact[]
   decor: Record<number, DecorItem[]>
+  pads: Pad[]
+  movers: (Mover & { floor: Floor })[]
+  stars: Star[]
+  /** nesnelerin doğmayacağı dikdörtgenler */
+  keep: { x0: number; x1: number; z0: number; z1: number }[]
   secretRoom: { x: number; z: number; hx: number; hz: number; y: number }
 }
 
@@ -45,6 +51,12 @@ export const eggPos = (z: number): [number, number, number] => {
   return [((w.zones.length - 1) / 2 - w.zones.indexOf(z)) * 14, r.y, r.z]
 }
 export const BANK_POS: [number, number] = [-27, 18]
+export const TOWER_POS: [number, number] = [-31, 49.5]
+export const WHEEL_POS: [number, number] = [31, 49.5]
+export const RACE_POS: [number, number] = [11, 38]
+/** Sonsuz Kule arenası; her dünyada aynı uzak noktada */
+export const ARENA = { x: 300, z: 0, h: 19 }
+export const npcPos = (z: number): [number, number] => [10, zoneCz(z) + 21]
 export const GATE_HALF = 7
 export const PATH_HALF = 6
 
@@ -80,6 +92,21 @@ function build(w: number): Layout {
   const circles: Circle[] = []
   const interacts: Interact[] = []
   const decor: Record<number, DecorItem[]> = {}
+  const pads: Pad[] = []
+  const movers: Layout['movers'] = []
+  const keep: Layout['keep'] = []
+  /** Parça listesinin çarpışmaları */
+  const build3 = (parts: Part[], ox: number, oz: number) => {
+    for (const p of parts) {
+      if (!p.solid && !p.plat) continue
+      const [w2, d2] = p.s === 'cyl' ? [p.d[0] * 0.92, p.d[0] * 0.92] : [p.d[0] / 2, p.d[2] / 2]
+      const x = ox + p.p[0]
+      const z = oz + p.p[2]
+      const top = p.p[1] + p.d[1]
+      floors.push({ x, z, hx: w2, hz: d2, y: top })
+      if (p.solid) boxes.push({ x0: x - w2, x1: x + w2, z0: z - d2, z1: z + d2, y0: p.p[1], y1: top - 0.05, step: true })
+    }
+  }
   const zEnd = -(zones.length - 1) * ZL - HL
 
   // yan duvarlar: gizli geçitlerde boşluk bırakılır
@@ -104,12 +131,41 @@ function build(w: number): Layout {
     interacts.push({ id: 'egg-z' + z.id, type: 'egg', x: ex, y: ey, z: ez, r: 6, egg: 'z' + z.id })
     circles.push({ x: ex, z: ez, r: 2 })
   }
+  interacts.push({ id: 'tower', type: 'panel', panel: 'tower', x: TOWER_POS[0], y: 0, z: TOWER_POS[1], r: 6, label: 'Sonsuz Kule' })
+  interacts.push({ id: 'wheel', type: 'panel', panel: 'wheel', x: WHEEL_POS[0], y: 0, z: WHEEL_POS[1], r: 6, label: 'Şans Çarkı' })
+  interacts.push({ id: 'race', type: 'panel', panel: 'race', x: RACE_POS[0], y: 0, z: RACE_POS[1], r: 4.5, label: 'Hoverboard Yarışı' })
+  for (const [x, z] of [TOWER_POS, WHEEL_POS]) circles.push({ x, z, r: 2.6 })
+  const { x: ax, z: az, h: ah } = ARENA
+  floors.push({ x: ax, z: az, hx: ah, hz: ah, y: 0 })
+  for (const s of [-1, 1]) {
+    boxes.push({ x0: ax + (s > 0 ? ah : -ah - 2), x1: ax + (s > 0 ? ah + 2 : -ah), z0: az - ah, z1: az + ah, y0: -5, y1: 40, cam: true })
+    boxes.push({ x0: ax - ah, x1: ax + ah, z0: az + (s > 0 ? ah : -ah - 2), z1: az + (s > 0 ? ah + 2 : -ah), y0: -5, y1: 40, cam: true })
+  }
   interacts.push({ id: 'bank', type: 'panel', panel: 'bank', x: BANK_POS[0], y: 0, z: BANK_POS[1], r: 8, label: 'Banka' })
   circles.push({ x: BANK_POS[0], z: BANK_POS[1], r: 4.4 })
   boxes.push({ x0: -HW - 2, x1: HW + 2, z0: zEnd - 2, z1: zEnd, y0: -5, y1: 40 })
 
   zones.forEach((zid, li) => {
     const cz = -li * ZL
+    const [lx, lz] = LM_AT(zid)
+    const mark = LANDMARKS[zid]
+    build3(mark.parts, lx, lz)
+    build3(SIDE_PARTS[zid], SIDE_X, cz)
+    keep.push({ x0: lx - 13, x1: lx + 12.5, z0: lz - 15, z1: lz + 15 }, { x0: SIDE_X - 3.6, x1: 40, z0: cz - 8, z1: cz + 9 })
+    for (const p of mark.pads) {
+      pads.push({ ...p, x: lx + p.x, z: lz + p.z })
+      floors.push({ x: lx + p.x, z: lz + p.z, hx: p.r * 0.86, hz: p.r * 0.86, y: p.y })
+    }
+    if (zid % 2 === 0) pads.push({ x: SIDE_X, y: 0, z: cz + 5, r: 1.7, v: 26, c: ZONES[zid].theme.edge })
+    for (const m of mark.movers) {
+      const floor: Floor = { x: lx + m.x, z: lz + m.z, hx: m.hx, hz: m.hz, y: m.y0 }
+      floors.push(floor)
+      movers.push({ ...m, x: lx + m.x, z: lz + m.z, floor })
+    }
+    if (mark.altar) interacts.push({ id: 'rebirth', type: 'panel', panel: 'rebirth', x: lx + mark.altar[0], y: mark.altar[1], z: lz + mark.altar[2], r: 5, label: 'Yeniden Doğuş' })
+    const [nx, nz] = npcPos(zid)
+    interacts.push({ id: 'npc' + zid, type: 'npc', x: nx, y: 0, z: nz, r: 5, zone: zid })
+    circles.push({ x: nx, z: nz, r: 0.8 })
     floors.push({ x: 0, z: cz, hx: HW + 0.5, hz: HL + 0.01, y: 0 })
     if (li < zones.length - 1) {
       const gz = cz - HL
@@ -124,10 +180,11 @@ function build(w: number): Layout {
     // dekor yerleşimi (her zaman aynı tohum -> aynı harita)
     const r = rng(zid + 11)
     const list: DecorItem[] = []
-    const pads: [number, number, number][] = [
+    const clear: [number, number, number][] = [
       [0, cz + 34, 9], [BANK_POS[0], BANK_POS[1], li === 0 ? 9 : 0], [...bossPos(zid), 7] as [number, number, number], [0, cz - 40, 11], [22, cz + 22, 6], [22, cz + 34, 6],
       [-27, cz + 34, 6], [PANEL_POS.x, cz + PANEL_POS.z, zid === 7 ? 5 : 0], [36, WATERFALL.z, zid === 0 ? 7 : 0],
-      [-36, cz, zid === 6 ? 7 : 0],
+      [-36, cz, zid === 6 ? 7 : 0], [...npcPos(zid), 4], [...RACE_POS, li === 0 ? 4 : 0],
+      ...STARS.filter((s) => s.id.startsWith(zid + '-')).map((s): [number, number, number] => [s.x, s.z, 2.6]),
     ]
     for (const [kind, n, place, s0, s1] of ZONES[zid].decor) {
       for (let i = 0; i < n; i++) {
@@ -152,7 +209,7 @@ function build(w: number): Layout {
             if (w === 0 && li < 2 && x > 0) x += 30
             if (w === 1 && li === 2 && x < 0) y -= 12
           }
-          if (place !== 'out' && pads.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < pr)) continue
+          if (place !== 'out' && (clear.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < pr) || keep.some((k) => x > k.x0 - 0.5 && x < k.x1 && z > k.z0 && z < k.z1))) continue
           if (kind === 'laceArch' || kind === 'scissorArch') x = Math.sign(x) * (HW - 5)
           const cr = SOLID_R[kind]
           if (place !== 'out' && cr && circles.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + cr * s + 0.5)) continue
@@ -208,6 +265,6 @@ function build(w: number): Layout {
     walls(170, 0, 22, 22)
     interacts.push({ id: 'exit', type: 'warp', x: 153, y: 0, z: 12, r: 3, to: [-14, 0, -ZL - 34], label: 'Tapınağa dön' })
   }
-  return { world: w, floors, boxes, circles, interacts, decor, secretRoom: secretRoom! }
+  return { world: w, floors, boxes, circles, interacts, decor, pads, movers, keep, stars: STARS.filter((s) => zones.includes(+s.id.split('-')[0])), secretRoom: secretRoom! }
 }
 export const LAYOUTS: Layout[] = WORLDS.map((w) => build(w.id))

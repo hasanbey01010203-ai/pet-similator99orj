@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import * as THREE from 'three'
 import type { Variant } from '../data/types'
-import { createPet, makeEnv, rainbowTime, setMetalEnv } from './petModel'
+import type { DollLook } from '../data/looks'
+import { dollFace, dollGeo } from './Doll'
+import { blockMat, createPet, glowMat, makeEnv, rainbowTime, setMetalEnv } from './petModel'
 
 /** Envanter/Index ikonları: tek küçük renderer ile bir kez çizilip saklanır */
 let R: { gl: THREE.WebGLRenderer; scene: THREE.Scene; cam: THREE.PerspectiveCamera } | null = null
@@ -64,4 +66,46 @@ export function usePetThumb(id: string, v: Variant): string | undefined {
     return () => void s.delete(cb)
   }, [key])
   return done.get(key) ?? (url?.key === key ? url.url : undefined)
+}
+
+/** Görünüş panelindeki karakter önizlemesi */
+export function useLookThumb(look: DollLook): string | undefined {
+  const [url, setUrl] = useState<string>()
+  useEffect(() => {
+    const t = setTimeout(() => {
+      R ??= init()
+      const d = dollGeo(look)
+      const root = new THREE.Group()
+      const put = (g: { solid?: THREE.BufferGeometry; glow?: THREE.BufferGeometry }, x = 0, y = 0, rz = 0) => {
+        for (const [geo, mat] of [[g.solid, blockMat()], [g.glow, glowMat()]] as const) {
+          if (!geo) continue
+          const m = new THREE.Mesh(geo, mat)
+          m.position.set(x, y, 0)
+          m.rotation.z = rz
+          root.add(m)
+        }
+      }
+      put(d.torso, 0, 0.86)
+      if (d.back) put(d.back, 0, 0.86)
+      put(d.head, 0, 1.86)
+      put(d.arm, 0.6, 1.72, 0.14)
+      put(d.arm, -0.6, 1.72, -0.14)
+      put(d.leg, 0.23, 0.86)
+      put(d.leg, -0.23, 0.86)
+      const face = new THREE.Mesh(d.face, dollFace())
+      face.position.y = 2.3
+      root.add(face)
+      root.scale.setScalar(0.62)
+      root.position.y = -0.04
+      root.rotation.y = 0.12
+      R.gl.setSize(384, 384, false)
+      R.scene.add(root)
+      R.gl.render(R.scene, R.cam)
+      setUrl(R.gl.domElement.toDataURL('image/png'))
+      R.scene.remove(root)
+      R.gl.setSize(144, 144, false)
+    }, 30)
+    return () => clearTimeout(t)
+  }, [look])
+  return url
 }

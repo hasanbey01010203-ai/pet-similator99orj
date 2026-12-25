@@ -4,9 +4,12 @@ import { SECRETS, ZONES } from '../data/worlds'
 import { adm, useGame } from '../store/game'
 import { toast, useUI } from '../store/ui'
 import { banner, stopAuto, toggleRide, warp } from './actions'
+import { checkStars, pickBalloon, pickPet, updateFun } from './events'
+import { checkMain } from './progress'
+import { updateRace } from './race'
 import { KINDS, commandPets, updateBreakables, updateLoot, updatePets } from './combat'
 import { LAYOUTS, PANEL_POS, type Box, type Interact, type Layout, PLAZA, ZL } from './layout'
-import { rt } from './runtime'
+import { burst, rt } from './runtime'
 
 const R = 0.65
 export const inRoom = (L: Layout, x: number, z: number, m = 0) => {
@@ -20,13 +23,22 @@ function floorAt(L: Layout, x: number, z: number, y: number): number | null {
   return best
 }
 const solid = (b: Box, maxZone: number) => b.gate === undefined || b.gate > maxZone
+const inside = (L: Layout, maxZone: number) =>
+  L.boxes.some((b) => solid(b, maxZone) && rt.pos.y + 2 >= b.y0 && rt.pos.y <= b.y1 && !(b.step && rt.pos.y + 0.75 > b.y1) && rt.pos.x + R > b.x0 + 0.001 && rt.pos.x - R < b.x1 - 0.001 && rt.pos.z + R > b.z0 + 0.001 && rt.pos.z - R < b.z1 - 0.001)
 function collide(L: Layout, maxZone: number, axis: 'x' | 'z', d: number) {
   const p = rt.pos
   p[axis] += d
   for (const b of L.boxes) {
-    if (!solid(b, maxZone) || p.y + 2 < b.y0 || p.y > b.y1) continue
+    if (!solid(b, maxZone) || p.y + 2 < b.y0 || p.y > b.y1 || (b.step && p.y + 0.75 > b.y1)) continue
     if (p.x + R <= b.x0 || p.x - R >= b.x1 || p.z + R <= b.z0 || p.z - R >= b.z1) continue
-    if (axis === 'x') p.x = d > 0 ? b.x0 - R : b.x1 + R
+    const push = axis === 'x' ? (d > 0 ? p.x + R - b.x0 : b.x1 + R - p.x) : d > 0 ? p.z + R - b.z0 : b.z1 + R - p.z
+    if (push > Math.abs(d) + 0.05) {
+      // zaten iç içeyse duvar boyunca fırlatma, en yakın kenardan çıkar
+      const out = [p.x + R - b.x0, b.x1 + R - p.x, p.z + R - b.z0, b.z1 + R - p.z]
+      const k = out.indexOf(Math.min(...out))
+      if (k < 2) p.x += k ? out[1] : -out[0]
+      else p.z += k > 2 ? out[3] : -out[2]
+    } else if (axis === 'x') p.x = d > 0 ? b.x0 - R : b.x1 + R
     else p.z = d > 0 ? b.z0 - R : b.z1 + R
   }
 }
@@ -44,11 +56,30 @@ function fly(dt: number, L: Layout, free: boolean, k: number) {
     rt.velY = 0
   }
   p.y = Math.min(p.y, 62)
-  p.x = THREE.MathUtils.clamp(p.x, -150, 200)
+  p.x = THREE.MathUtils.clamp(p.x, -150, 322)
   p.z = THREE.MathUtils.clamp(p.z, -4 * ZL, PLAZA.z1 + 60)
   rt.groundY = f ?? 0
   rt.grounded = false
   rt.jump = false
+}
+
+/** Asansör ve balonlar: aşağıda ve yukarıda bekler */
+export function updateMovers() {
+  for (const m of LAYOUTS[rt.world].movers) {
+    const p = (rt.t % m.period) / m.period
+    const k = p < 0.18 ? 0 : p < 0.5 ? (p - 0.18) / 0.32 : p < 0.68 ? 1 : 1 - (p - 0.68) / 0.32
+    m.floor.y = m.y0 + (m.y1 - m.y0) * THREE.MathUtils.smoothstep(k, 0, 1)
+  }
+}
+function bounce(L: Layout) {
+  const p = rt.pos
+  const pad = L.pads.find((o) => Math.abs(o.y - p.y) < 0.4 && Math.hypot(o.x - p.x, o.z - p.z) < o.r)
+  if (!pad) return
+  rt.velY = pad.v
+  rt.grounded = false
+  useGame.getState().count('bounce')
+  sfx.boing(pad.v / 26)
+  burst(p.x, p.y + 0.2, p.z, 8, [pad.c, '#ffffff'], 6, 0.24)
 }
 
 export function updatePlayer(dt: number) {
@@ -63,7 +94,7 @@ export function updatePlayer(dt: number) {
   if (k.has('KeyD') || k.has('ArrowRight')) mx += 1
   if (k.has('KeyA') || k.has('ArrowLeft')) mx -= 1
   const len = Math.hypot(mx, mz)
-  const free = !ui.hatch && ui.panel === null
+  const free = !ui.hatch && ui.panel === null && !(rt.race && rt.race.wait > 0)
   const a = adm(g)
   const base = 13 * (1 + g.upgrades.speed * 0.06) * a.speed
   const target = free && len > 0.08 ? base * (rt.fly ? 2.2 : rt.board ? 2.5 : rt.riding ? 1.9 : 1) * Math.min(1, len) : 0
@@ -89,6 +120,8 @@ export function updatePlayer(dt: number) {
     rt.pos.z += Math.cos(rt.yaw) * dist
   }
   for (let i = 0; i < steps && dist > 0 && !ghost; i++) {
+    const ox = rt.pos.x
+    const oz = rt.pos.z
     collide(L, g.maxZone, 'x', (Math.sin(rt.yaw) * dist) / steps)
     collide(L, g.maxZone, 'z', (Math.cos(rt.yaw) * dist) / steps)
     if (rt.pos.y < 3)
@@ -100,6 +133,8 @@ export function updatePlayer(dt: number) {
         if (d < q && d > 0.001) {
           rt.pos.x = c.x + (dx / d) * q
           rt.pos.z = c.z + (dz / d) * q
+          // dar aralıkta duvarın içine itilirse olduğu yerde kalır
+          if (inside(L, g.maxZone)) rt.pos.set(ox, rt.pos.y, oz)
         }
       }
   }
@@ -124,7 +159,13 @@ export function updatePlayer(dt: number) {
     rt.velY = 0
     rt.grounded = true
     rt.groundY = f
+    bounce(L)
     if (f < 2 && Math.abs(rt.pos.x) < 36) rt.lastSafe = [rt.pos.x, f, rt.pos.z]
+  } else if (f !== null && rt.grounded && rt.velY <= 0 && rt.pos.y - f < 0.75) {
+    // basamaktan ya da inen asansörden havalanmadan in
+    rt.pos.y = f
+    rt.velY = 0
+    rt.groundY = f
   } else rt.grounded = false
   if (rt.pos.y < -22) {
     const [x, y, z] = rt.lastSafe
@@ -161,6 +202,8 @@ export function updateTriggers(dt: number) {
   lastCheck += dt
   if (lastCheck < 0.08) return
   lastCheck = 0
+  checkStars()
+  checkMain()
   const g = useGame.getState()
   let near: Interact | null = null
   let nd = Infinity
@@ -248,6 +291,10 @@ export function updateCamera(cam: THREE.Camera, dt: number) {
 }
 
 const v = new THREE.Vector3()
+/** Tıklama: önce balon, sonra kırılabilir nesne, en son pet sevme */
+export function pick(ray: THREE.Ray) {
+  if (!pickBalloon(ray) && !pickBreakable(ray)) pickPet(ray)
+}
 /** Ekran noktasına en yakın kırılabilir nesne (ışın-küre kesişimi) */
 export function pickBreakable(ray: THREE.Ray) {
   let best = null
@@ -271,7 +318,10 @@ export function pickBreakable(ray: THREE.Ray) {
 export function tick(cam: THREE.Camera, raw: number) {
   const dt = Math.min(raw, 0.05)
   rt.t += dt
+  updateMovers()
   updatePlayer(dt)
+  updateRace(dt)
+  updateFun(dt)
   updateTriggers(dt)
   updateBreakables(dt)
   updatePets(dt)

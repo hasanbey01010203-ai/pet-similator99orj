@@ -31,7 +31,12 @@ export interface SaveData {
   bank: { coins: [number, number, number, number]; level: number; at: number }
   /** bankadaki pet kasası */
   vault: OwnedPet[]
+  admin: Admin
 }
+/** Özel kodla açılan admin modu; `on` kapalıyken hiçbir çarpan işlemez */
+export interface Admin { on: boolean; speed: number; damage: number; luck: number; coin: number; free: boolean; walls: boolean; slots: boolean }
+const NO_ADMIN: Admin = { on: false, speed: 1, damage: 1, luck: 1, coin: 1, free: false, walls: false, slots: false }
+export const adm = (s: SaveData) => (s.admin.on ? s.admin : NO_ADMIN)
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 export const newPet = (d: string, v: Variant = 'normal', s = false): OwnedPet => ({ u: uid(), d, v, s, l: false })
 
@@ -44,7 +49,7 @@ function fresh(): SaveData {
     codes: [], index: ['tekir'], secrets: [],
     settings: { sfx: true, music: true, autoFarm: true, delBasic: false, delRare: false, board: 'mavi', quality: 'medium' },
     stats: { eggs: 0, broken: 0 }, seenHelp: false,
-    bank: { coins: [0, 0, 0, 0], level: 0, at: Date.now() }, vault: [],
+    bank: { coins: [0, 0, 0, 0], level: 0, at: Date.now() }, vault: [], admin: { ...NO_ADMIN },
   }
 }
 
@@ -69,6 +74,7 @@ interface Actions {
   bankTick: () => { earned: number[]; minutes: number } | null
   vaultIn: (us: string[]) => number
   vaultOut: (us: string[]) => number
+  setAdmin: (a: Partial<Admin>) => void
   setSetting: <K extends keyof SaveData['settings']>(k: K, v: SaveData['settings'][K]) => void
   reset: () => void
 }
@@ -114,8 +120,8 @@ document.addEventListener('visibilitychange', () => document.hidden && flushSave
 
 export const indexBonus = (n: number) =>
   INDEX_REWARDS.reduce((a, r) => (n >= r.need ? { slots: a.slots + (r.slots ?? 0), luck: a.luck + (r.luck ?? 0) } : a), { slots: 0, luck: 0 })
-export const maxEquip = (s: SaveData) => Math.min(15, 4 + s.upgrades.slots + indexBonus(s.index.length).slots)
-export const maxPets = (s: SaveData) => 200 + s.upgrades.storage * 100
+export const maxEquip = (s: SaveData) => (adm(s).slots ? 25 : Math.min(15, 4 + s.upgrades.slots + indexBonus(s.index.length).slots))
+export const maxPets = (s: SaveData) => (s.admin.on ? 1000 : 200 + s.upgrades.storage * 100)
 /** Dakikada en fazla bu kadar faiz işler (dünyadaki en ileri açık bölgenin yumurta fiyatına bağlı) */
 export function interestCap(s: SaveData, world: number): number {
   const top = Math.max(...WORLDS[world].zones.filter((z) => z <= s.maxZone), WORLDS[world].zones[0])
@@ -123,9 +129,9 @@ export function interestCap(s: SaveData, world: number): number {
 }
 export const nextInterest = (s: SaveData, world: number) => Math.min(s.bank.coins[world] * bankRate(s.bank.level), interestCap(s, world))
 export const luckMult = (s: SaveData) =>
-  (1 + s.upgrades.luck * 0.1 + indexBonus(s.index.length).luck) * (s.boosts.luck > 0 ? BOOSTS.luck.mult : 1)
-export const damageMult = (s: SaveData) => (1 + s.upgrades.damage * 0.2) * (s.boosts.damage > 0 ? BOOSTS.damage.mult : 1)
-export const coinMult = (s: SaveData) => (s.boosts.coin > 0 ? BOOSTS.coin.mult : 1)
+  (1 + s.upgrades.luck * 0.1 + indexBonus(s.index.length).luck) * (s.boosts.luck > 0 ? BOOSTS.luck.mult : 1) * adm(s).luck
+export const damageMult = (s: SaveData) => (1 + s.upgrades.damage * 0.2) * (s.boosts.damage > 0 ? BOOSTS.damage.mult : 1) * adm(s).damage
+export const coinMult = (s: SaveData) => (s.boosts.coin > 0 ? BOOSTS.coin.mult : 1) * adm(s).coin
 export function teamPower(s: SaveData): number {
   const best = bestNormalPower(s.pets)
   const eq = new Set(s.equipped)
@@ -273,6 +279,7 @@ export const useGame = create<GameState>()(
         if (moved.length) set({ vault: s.vault.filter((p) => !pick.has(p.u)), pets: [...s.pets, ...moved] })
         return moved.length
       },
+      setAdmin: (a) => set((s) => ({ admin: { ...s.admin, ...a } })),
       setSetting: (k, v) => set((s) => ({ settings: { ...s.settings, [k]: v } })),
       reset: () => {
         set(fresh())
@@ -291,7 +298,7 @@ export const useGame = create<GameState>()(
       partialize: (s): SaveData => ({
         coins: s.coins, gems: s.gems, pets: s.pets, equipped: s.equipped, maxZone: s.maxZone, world: s.world, lastZone: s.lastZone,
         upgrades: s.upgrades, potions: s.potions, boosts: s.boosts, codes: s.codes, index: s.index, secrets: s.secrets,
-        settings: s.settings, stats: s.stats, seenHelp: s.seenHelp, bank: s.bank, vault: s.vault,
+        settings: s.settings, stats: s.stats, seenHelp: s.seenHelp, bank: s.bank, vault: s.vault, admin: s.admin,
       }),
       merge: (saved, cur) => {
         const p = (saved ?? {}) as Partial<SaveData>
@@ -299,7 +306,7 @@ export const useGame = create<GameState>()(
         return {
           ...cur, ...p, pets, bank: { ...cur.bank, ...p.bank }, vault: (p.vault ?? []).filter((x) => PET_BY_ID[x.d]),
           upgrades: { ...cur.upgrades, ...p.upgrades }, potions: { ...cur.potions, ...p.potions },
-          boosts: { ...cur.boosts, ...p.boosts }, settings: { ...cur.settings, ...p.settings }, stats: { ...cur.stats, ...p.stats },
+          boosts: { ...cur.boosts, ...p.boosts }, settings: { ...cur.settings, ...p.settings }, stats: { ...cur.stats, ...p.stats }, admin: { ...cur.admin, ...p.admin },
         }
       },
     },

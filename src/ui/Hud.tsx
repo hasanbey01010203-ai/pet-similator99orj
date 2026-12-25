@@ -1,18 +1,16 @@
-import { ArrowUp, Lock, Menu, PawPrint, Zap } from 'lucide-react'
+import { ArrowDown, ArrowUp, Feather, Lock, Menu, PawPrint, ShieldCheck, Zap } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { initAudio, sfx } from '../audio/sfx'
 import { EGG_BY_ID, effectiveOdds, fmtChance } from '../data/eggs'
 import { BOOSTS, fmt, fmtTime, type BoostId } from '../data/meta'
 import { PET_BY_ID, RARITIES, TIERS } from '../data/pets'
 import { WORLDS, zoneCost, zoneCurrency, ZONES } from '../data/worlds'
-import { eggLocked, hatchEgg, interact, stopAuto, toggleAuto, toggleBoard, toggleRide } from '../game/actions'
+import { eggLocked, hatchEgg, interact, stopAuto, toggleAuto, toggleBoard, toggleFly, toggleRide } from '../game/actions'
 import { rt } from '../game/runtime'
-import { luckMult, useGame } from '../store/game'
+import { adm, luckMult, useGame } from '../store/game'
 import { setPanel, useUI } from '../store/ui'
 import { hatchLayout, VIEW_H } from '../three/Hatch'
-import { Btn, CoinIcon, Cost, GemIcon, PetImg, petTitle, rarityBg } from './kit'
-
-export const isTouch = matchMedia('(pointer: coarse)').matches
+import { Btn, CoinIcon, Cost, GemIcon, isTouch, PetImg, petTitle, rarityBg } from './kit'
 
 function Balance() {
   const world = useGame((s) => s.world)
@@ -41,21 +39,31 @@ function Balance() {
 
 /** Ekranda yalnızca Menü ve Hoverboard durur; geri kalan her şey menü panelinde */
 function Corner() {
-  return (
+  const admin = useGame((s) => s.admin.on)
+  return (<>
+    {admin && (
+      <button onClick={() => { sfx.click(); setPanel('admin') }} className="stitch absolute left-2 top-[72px] flex h-11 items-center gap-1.5 rounded-2xl border-4 border-ink bg-[#e2243c] px-2.5 text-white shadow-[0_4px_0_#3b2a4a] transition-transform hover:brightness-110 active:scale-95 sm:left-4 sm:top-20">
+        <ShieldCheck size={22} strokeWidth={3} />
+        <span className="outline-text outline-sm text-base font-extrabold">Admin</span>
+      </button>
+    )}
     <button onClick={() => { sfx.click(); setPanel('menu') }} className="stitch absolute left-2 top-2 flex h-14 items-center gap-2 rounded-2xl border-4 border-ink bg-[#ff7a59] px-3 text-white shadow-[0_4px_0_#3b2a4a] transition-transform hover:brightness-110 active:scale-95 sm:left-4 sm:top-4">
       <Menu size={28} strokeWidth={4} />
       <span className="outline-text text-xl font-extrabold">Menü</span>
     </button>
-  )
+  </>)
 }
 function ActionBar() {
   const board = useUI((s) => s.board)
   const riding = useUI((s) => s.riding)
-  const items: [string, string, string, boolean, ReactNode, () => void][] = riding
-    ? [['Petten İn', 'R', '#b45cff', true, <PawPrint key="i" />, () => toggleRide()]]
-    : [['Hoverboard', 'Q', '#4fc3ff', board, <Zap key="i" />, toggleBoard]]
+  const admin = useGame((s) => s.admin.on)
+  const fly = useUI((s) => s.fly)
+  const items: [string, string, string, boolean, ReactNode, () => void][] = [
+    riding ? ['Petten İn', 'R', '#b45cff', true, <PawPrint key="i" />, () => toggleRide()] : ['Hoverboard', 'Q', '#4fc3ff', board, <Zap key="i" />, toggleBoard],
+    ...(admin ? [[fly ? 'İn' : 'Uç', 'V', '#ff9f1c', fly, <Feather key="i" />, () => toggleFly()] as [string, string, string, boolean, ReactNode, () => void]] : []),
+  ]
   return (
-    <div className={`absolute bottom-3 ${isTouch ? 'right-3' : 'left-1/2 -translate-x-1/2'}`}>
+    <div className={`absolute bottom-3 flex gap-3 ${isTouch ? 'right-3 flex-row-reverse' : 'left-1/2 -translate-x-1/2'}`}>
       {items.map(([name, key, color, on, icon, fn]) => (
         <button key={key} aria-pressed={on} onClick={fn} style={{ background: on ? '#3fc562' : color }}
           className="stitch relative flex h-16 w-[84px] flex-col items-center justify-center rounded-2xl border-4 border-ink text-white shadow-[0_4px_0_#3b2a4a] transition-transform hover:brightness-110 active:scale-95 [&>svg]:h-7 [&>svg]:w-7 [&>svg]:stroke-[3]">
@@ -99,6 +107,8 @@ function EggCard({ id }: { id: string }) {
   const [n, setN] = useState(1)
   const odds = effectiveOdds(egg, luckMult(s))
   const have = new Set(s.index)
+  const free = adm(s).free
+  const cost = free ? 0 : egg.cost
   const coins = s.coins[egg.world]
   const shut = eggLocked(id, s.maxZone)
   return (
@@ -106,7 +116,7 @@ function EggCard({ id }: { id: string }) {
       <div className="relative z-10">
         <div className="mb-2 flex items-center justify-between rounded-xl border-4 border-ink px-3" style={{ background: egg.secret ? '#7a3fd1' : '#ff7a59' }}>
           <span className="outline-text text-xl font-extrabold">{egg.name}</span>
-          <span className="outline-text outline-sm text-lg font-extrabold"><Cost world={egg.world} n={egg.cost} /></span>
+          <span className="outline-text outline-sm text-lg font-extrabold">{free ? 'Bedava' : <Cost world={egg.world} n={egg.cost} />}</span>
         </div>
         <div className={`grid gap-1.5 ${egg.pool.length > 6 ? 'grid-cols-4' : 'grid-cols-3'}`}>
           {odds.map((o) => {
@@ -127,15 +137,15 @@ function EggCard({ id }: { id: string }) {
         ) : (<>
         <div className="mt-2 grid grid-cols-3 gap-1.5">
           {[1, 3, 8].map((k) => {
-            const locked = k === 8 && !s.upgrades.multi
+            const locked = k === 8 && !s.upgrades.multi && !s.admin.on
             return (
-              <Btn key={k} color={n === k ? '#2fae54' : '#5fd068'} disabled={locked || coins < egg.cost * k} title={locked ? 'Yükseltmeler menüsünden açılır' : undefined} onClick={() => { setN(k); hatchEgg(id, k) }}>
+              <Btn key={k} color={n === k ? '#2fae54' : '#5fd068'} disabled={locked || coins < cost * k} title={locked ? 'Yükseltmeler menüsünden açılır' : undefined} onClick={() => { setN(k); hatchEgg(id, k) }}>
                 {k}x Aç{k === 1 && !isTouch && <kbd className="text-xs">(E)</kbd>}{locked && <span className="text-xs">Kilitli</span>}
               </Btn>
             )
           })}
         </div>
-        <Btn className="mt-1.5 w-full" color={auto ? '#ff5f6d' : '#4fc3ff'} disabled={!auto && coins < egg.cost} onClick={() => toggleAuto(id, n)}>{auto ? 'Auto-Hatch durdur' : `Auto-Hatch (${n}x)`}</Btn>
+        <Btn className="mt-1.5 w-full" color={auto ? '#ff5f6d' : '#4fc3ff'} disabled={!auto && coins < cost} onClick={() => toggleAuto(id, n)}>{auto ? 'Auto-Hatch durdur' : `Auto-Hatch (${n}x)`}</Btn>
         </>)}
       </div>
     </div>
@@ -206,6 +216,8 @@ function Joystick() {
   const base = useRef<HTMLDivElement>(null)
   const knob = useRef<HTMLDivElement>(null)
   const id = useRef<number | null>(null)
+  const fly = useUI((s) => s.fly)
+  const still = () => void (rt.lift = 0)
   const set = (x: number, y: number) => {
     rt.joy.x = x
     rt.joy.y = -y
@@ -235,7 +247,8 @@ function Joystick() {
         onPointerDown={(e) => { initAudio(); id.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); move(e) }} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
         <div ref={knob} className="stitch h-14 w-14 rounded-full border-4 border-ink bg-[#ff8f70]" />
       </div>
-      <button aria-label="Zıpla" className="absolute bottom-[92px] right-3 grid h-16 w-16 touch-none place-items-center rounded-full border-4 border-ink bg-[#5fd068] text-white active:scale-90" onPointerDown={() => (rt.jump = true)}><ArrowUp size={34} strokeWidth={4} /></button>
+      <button aria-label={fly ? 'Yüksel' : 'Zıpla'} className="absolute bottom-[92px] right-3 grid h-16 w-16 touch-none place-items-center rounded-full border-4 border-ink bg-[#5fd068] text-white active:scale-90" onPointerDown={() => { rt.jump = true; rt.lift = fly ? 1 : 0 }} onPointerUp={still} onPointerCancel={still} onPointerLeave={still}><ArrowUp size={34} strokeWidth={4} /></button>
+      {fly && <button aria-label="Alçal" className="absolute bottom-[92px] right-[84px] grid h-16 w-16 touch-none place-items-center rounded-full border-4 border-ink bg-[#ff9f1c] text-white active:scale-90" onPointerDown={() => (rt.lift = -1)} onPointerUp={still} onPointerCancel={still} onPointerLeave={still}><ArrowDown size={34} strokeWidth={4} /></button>}
     </>
   )
 }

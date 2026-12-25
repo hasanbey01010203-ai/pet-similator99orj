@@ -49,6 +49,9 @@ export const rt = {
   turn: 0,
   board: false,
   riding: null as string | null,
+  /** admin modunda uçuş; lift dokunmatik yukarı/aşağı düğmesi */
+  fly: false,
+  lift: 0,
   rideY: 0,
   cam: { yaw: 0, pitch: 0.42, dist: 15, cur: 15, shake: 0 },
   keys: new Set<string>(),

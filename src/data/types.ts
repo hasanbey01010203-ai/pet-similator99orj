@@ -38,4 +38,6 @@ export interface OwnedPet {
   v: Variant
   s: boolean
   l: boolean
+  /** oyuncunun verdiği ad */
+  n?: string
 }

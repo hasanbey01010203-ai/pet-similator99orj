@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { initAudio } from './audio/sfx'
-import { equipBest, enterWorld, interact, runBank, stopAuto, toggleBoard, toggleFarm, toggleRide } from './game/actions'
+import { equipBest, enterWorld, interact, runBank, stopAuto, toggleBoard, toggleFarm, toggleFly, toggleRide } from './game/actions'
 import { syncPets } from './game/combat'
 import { zoneSpawn } from './game/layout'
 import { rt } from './game/runtime'
@@ -20,7 +20,7 @@ if (rt.world < 0) {
   useUI.setState({ zone: z, help: !g.seenHelp })
 }
 
-const MOVE = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
+const MOVE = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight'])
 function useKeys() {
   useEffect(() => {
     const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement
@@ -31,7 +31,7 @@ function useKeys() {
         return
       }
       if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return
-      if (MOVE.has(e.code) || e.code === 'Space') {
+      if (MOVE.has(e.code)) {
         e.preventDefault()
         // boşluk, en son tıklanan düğmeyi yeniden tetiklemesin
         ;(document.activeElement as HTMLElement | null)?.blur?.()
@@ -47,6 +47,10 @@ function useKeys() {
       else if (e.code === 'KeyB') equipBest()
       else if (e.code === 'KeyR') toggleRide()
       else if (e.code === 'KeyE') interact()
+      else if (useGame.getState().admin.on) {
+        if (e.code === 'KeyP') setPanel('admin')
+        else if (e.code === 'KeyV') toggleFly()
+      }
     }
     const up = (e: KeyboardEvent) => rt.keys.delete(e.code)
     const blur = () => rt.keys.clear()

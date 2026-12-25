@@ -106,6 +106,14 @@ const SECRET_ROWS: Row[][] = [
     ['sonsuzluk', 'Sonsuzluk Yılanı', 'secret', { c: '#0d1b2e', b: '#58f0c8', a: '#39ff88', horn: 'crystal', tail: 'lizard', long: true, pat: 'stars', glow: true, face: 'fierce' }],
   ],
 ]
+/** Oyunun başında seçilen üç pet; güçleri eşittir */
+const STARTER_ROWS: Row[] = [
+  ['minnos', 'Minnoş', 'rare', { c: '#fff1d6', b: '#ffffff', a: '#ff9f5a', ear: 'cat', tail: 'bushy', pat: 'patch', x: ['scarf'] }],
+  ['pasa', 'Paşa', 'rare', { c: '#ffffff', b: '#f4ece2', a: '#5a4636', ear: 'floppy', tail: 'puff', pat: 'spots', x: ['snout'] }],
+  ['cimcim', 'Cimcim', 'rare', { c: '#8fd6ff', b: '#ffffff', a: '#ff8fc7', ear: 'bunny', tail: 'puff', face: 'star' }],
+]
+export const STARTERS = STARTER_ROWS.map((r) => r[0])
+export const STARTER_POWER = 16
 /** Gizli yumurtaların güç/fiyat ölçeğini belirleyen bölge */
 export const SECRET_ZONE = [1, 6, 7, 11]
 
@@ -121,6 +129,13 @@ const EXCL: [string, string, Tier, Look][] = [
   ['d_fermuar', 'Dev Fermuar Ejderi', 'dev', { c: '#20344f', b: '#b7c7dc', a: '#39ff88', wing: 'bat', horn: 'ram', tail: 'lizard', x: ['zipper'], glow: true, face: 'glow' }],
   ['d_geceayi', 'Dev Gökada Geyiği', 'dev', { c: '#2b2566', b: '#c9b8ff', a: '#ff8be8', ear: 'leaf', horn: 'antler', tail: 'puff', pat: 'stars', glow: true }],
   ['u_ejder', 'Ulu Gece Dokuması', 'ulu', { c: '#160f33', b: '#6f3fd9', a: '#48e8ff', wing: 'bat', horn: 'ram', tail: 'lizard', pat: 'stars', x: ['crown'], glow: true, face: 'glow' }],
+  ['k_hediye', 'Koca Hediye Ayısı', 'koca', { c: '#ff6f8f', b: '#fff0d6', a: '#ffd23f', ear: 'round', tail: 'puff', x: ['snout', 'scarf'], pat: 'patch' }],
+  ['k_kule', 'Koca Kule Muhafızı', 'koca', { c: '#4b5570', b: '#c9d4ea', a: '#ffb52e', ear: 'round', horn: 'nubs', x: ['claws', 'crown'], face: 'fierce', glow: true }],
+  ['k_sampiyon', 'Koca Şampiyon Tavşan', 'koca', { c: '#ffffff', b: '#ffe14d', a: '#ff3f5f', ear: 'bunny', tail: 'puff', x: ['scarf', 'crown'], face: 'star' }],
+  ['k_alev', 'Koca Alev Tilkisi', 'koca', { c: '#ff6a1f', b: '#fff0b8', a: '#ff2f2f', ear: 'cat', tail: 'flame', horn: 'spikes', glow: true, face: 'fierce' }],
+  ['d_yildiz', 'Dev Yıldız Avcısı', 'dev', { c: '#1f3f8f', b: '#ffe88a', a: '#ffe14d', ear: 'cat', tail: 'bushy', pat: 'stars', x: ['halo'], glow: true, face: 'star' }],
+  ['d_buz', 'Dev Buz Ejderi', 'dev', { c: '#7fd8ff', b: '#ffffff', a: '#3f8fff', wing: 'bat', horn: 'crystal', tail: 'lizard', glow: true, face: 'fierce' }],
+  ['u_safak', 'Ulu Şafak Ankası', 'ulu', { c: '#ff8a3f', b: '#fff2b0', a: '#ff3f8f', wing: 'feather', horn: 'spikes', tail: 'flame', x: ['beak', 'halo', 'crown'], glow: true }],
   ['u_vasak', 'Ulu Samanyolu Vaşağı', 'ulu', { c: '#3a1d6e', b: '#ffd6f5', a: '#ffd84f', ear: 'tuft', tail: 'bushy', pat: 'stars', x: ['mane', 'halo'], glow: true, face: 'star' }],
 ]
 
@@ -131,6 +146,7 @@ export const PETS: PetDef[] = [
   ...SECRET_ROWS.flatMap((rows, s) =>
     rows.map(([id, name, rarity, look], i): PetDef => ({ id, name, rarity, look, tier: 'normal', power: Math.round(5 * zoneScale(SECRET_ZONE[s]) * SECRET_MULT[i]) })),
   ),
+  ...STARTER_ROWS.map(([id, name, rarity, look]): PetDef => ({ id, name, rarity, look, tier: 'normal', power: STARTER_POWER })),
   ...EXCL.map(([id, name, tier, look]): PetDef => ({ id, name, tier, look, rarity: 'exclusive', power: 5 })),
 ]
 export const PET_BY_ID: Record<string, PetDef> = Object.fromEntries(PETS.map((p) => [p.id, p]))

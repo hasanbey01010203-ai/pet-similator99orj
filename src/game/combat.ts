@@ -134,7 +134,7 @@ export function updateLoot(dt: number) {
     const dy = py - l.pos.y
     const dz = rt.pos.z - l.pos.z
     const d = Math.hypot(dx, dy, dz)
-    if (!l.pull && l.age > 0.55 && (d < range || l.age > 12)) l.pull = true
+    if (!l.pull && l.age > 0.55 && (d < range || l.age > 12 || (rt.fly && Math.hypot(dx, dz) < range))) l.pull = true
     if (l.pull) {
       const sp = Math.min(d / dt, 16 + (l.age - 0.5) * 34 + rt.speed)
       l.pos.x += (dx / (d || 1)) * sp * dt
@@ -227,7 +227,7 @@ export function updatePets(dt: number) {
     for (const b of rt.breakables) {
       if (!b.alive) continue
       const d = Math.hypot(b.x - rt.pos.x, b.z - rt.pos.z)
-      if (d < 42 && Math.abs(rt.pos.y) < 6) cands.push({ b, d: d + Math.min(45, (b.hp / dps) * 1.5) })
+      if (d < 42 && Math.abs(rt.groundY) < 6) cands.push({ b, d: d + Math.min(45, (b.hp / dps) * 1.5) })
     }
   cands.sort((a, b) => a.d - b.d)
   const spread = Math.min(cands.length, 5)

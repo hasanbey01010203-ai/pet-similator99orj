@@ -1,4 +1,4 @@
-import { SECRET_ZONE, secretPetIds, zonePetIds, zoneScale } from './pets'
+import { PET_BY_ID, SECRET_ZONE, secretPetIds, zonePetIds, zoneScale } from './pets'
 import { SECRETS, ZONES } from './worlds'
 
 export interface Egg {
@@ -49,8 +49,15 @@ export const EGGS: Egg[] = [
 ]
 export const EGG_BY_ID: Record<string, Egg> = Object.fromEntries(EGGS.map((e) => [e.id, e]))
 
+export const ONLY_BIG = 1000
 /** Şans çarpanı uygulanmış gerçek olasılıklar (toplam 100). Hem kart hem çekiliş bunu kullanır. */
 export function effectiveOdds(egg: Egg, luck: number): { pet: string; chance: number }[] {
+  // yalnızca admin modunun "Hep Huge" ayarı bu kadar şans verebilir
+  if (luck >= ONLY_BIG) {
+    const big = egg.pool.filter((p) => PET_BY_ID[p.pet].tier !== 'normal')
+    const sum = big.reduce((a, p) => a + p.chance, 0)
+    return egg.pool.map((p) => ({ pet: p.pet, chance: big.includes(p) ? (p.chance / sum) * 100 : 0 }))
+  }
   const rare = egg.pool.filter((p) => p.chance < 8)
   const common = egg.pool.filter((p) => p.chance >= 8)
   const rareSum = rare.reduce((a, p) => a + p.chance, 0)
@@ -63,9 +70,10 @@ export function rollEgg(egg: Egg, luck: number): string {
   const odds = effectiveOdds(egg, luck)
   let r = Math.random() * 100
   for (const o of odds) if ((r -= o.chance) < 0) return o.pet
-  return odds[0].pet
+  return odds.find((o) => o.chance > 0)!.pet
 }
 export function fmtChance(c: number): string {
+  if (c <= 0) return '%0'
   const s = c >= 10 ? c.toFixed(1) : c >= 1 ? c.toFixed(2) : c.toPrecision(2)
   return '%' + String(Number(s)).replace('.', ',')
 }

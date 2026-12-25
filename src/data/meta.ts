@@ -1,3 +1,5 @@
+import type { Reward } from './quests'
+
 export type UpgradeId = 'slots' | 'damage' | 'speed' | 'magnet' | 'luck' | 'multi' | 'storage'
 export interface Upgrade {
   id: UpgradeId
@@ -58,6 +60,37 @@ export const INDEX_REWARDS: { need: number; slots?: number; luck?: number; text:
   { need: 30, slots: 1, text: '+1 Pet Slotu' },
   { need: 45, luck: 0.25, text: '+%25 Şans' },
   { need: 60, slots: 1, text: '+1 Pet Slotu' },
+  { need: 82, luck: 0.5, text: '+%50 Şans' },
+]
+
+// ---- yeniden doğuş
+export const REBIRTH_MAX = 10
+/** Gece Coin ile ödenir */
+export const rebirthCost = (r: number) => Math.round(4e12 * Math.pow(4, r))
+export const REBIRTH = { coin: 0.5, damage: 0.25, luck: 0.15, slots: 3 }
+export const REBIRTH_PETS: Record<number, string> = { 1: 'k_alev', 3: 'd_buz', 5: 'u_safak' }
+
+// ---- hediyeler
+export const DAILY: Reward[] = [
+  { gems: 100 }, { potion: 'coin', ticket: 1 }, { gems: 250 }, { potion: 'luck', ticket: 2 }, { gems: 500 }, { ticket: 4, potion: 'damage' }, { pet: 'k_hediye', gems: 1000 },
+]
+/** bugün oynanan dakika -> hediye */
+export const PLAY_GIFTS: { min: number; r: Reward }[] = [
+  { min: 1, r: { coins: 3 } }, { min: 4, r: { gems: 60 } }, { min: 8, r: { ticket: 1 } }, { min: 13, r: { potion: 'damage' } },
+  { min: 20, r: { gems: 150 } }, { min: 28, r: { ticket: 2 } }, { min: 38, r: { potion: 'luck' } }, { min: 50, r: { gems: 400, ticket: 1 } },
+]
+
+// ---- şans çarkı
+export const WHEEL_FREE = 600
+export const WHEEL: { r: Reward; w: number; name: string; color: string }[] = [
+  { name: '5x Coin', r: { coins: 5 }, w: 24, color: '#ffc533' },
+  { name: '40 Gem', r: { gems: 40 }, w: 22, color: '#4fc3ff' },
+  { name: 'Güç İksiri', r: { potion: 'damage' }, w: 11, color: '#ff5f6d' },
+  { name: '15x Coin', r: { coins: 15 }, w: 13, color: '#ff9f1c' },
+  { name: '120 Gem', r: { gems: 120 }, w: 12, color: '#2f8fe0' },
+  { name: 'Şans İksiri', r: { potion: 'luck' }, w: 9, color: '#5fd068' },
+  { name: '2 Bilet', r: { ticket: 2 }, w: 8, color: '#b45cff' },
+  { name: 'KOCA PET', r: { pet: 'k_minder' }, w: 1, color: '#ff4fa8' },
 ]
 
 export const BOARDS = [
@@ -68,7 +101,7 @@ export const BOARDS = [
 ] as const
 export type BoardId = (typeof BOARDS)[number]['id']
 
-const SUFFIX = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc']
+const SUFFIX = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc']
 export function fmt(n: number): string {
   if (!isFinite(n)) return '∞'
   if (n < 1000) return String(Math.floor(n))

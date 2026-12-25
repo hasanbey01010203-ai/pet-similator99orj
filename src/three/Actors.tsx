@@ -92,21 +92,22 @@ export function Player() {
     r.position.set(rt.pos.x, rt.pos.y + s.h + rt.rideY + (ridden?.y ?? 0), rt.pos.z)
     r.rotation.y = rt.yaw
     board.current!.visible = rt.board
-    const run = rt.speed > 0.6 && !rt.board && !rt.riding
+    const run = rt.speed > 0.6 && !rt.board && !rt.riding && !rt.fly
+    const soar = rt.fly ? Math.min(1, rt.speed / 14) : 0
     s.ph += dt * (5 + rt.speed * 0.55)
     s.amp += ((run ? 1 : 0) - s.amp) * Math.min(1, dt * 12)
     const sw = Math.sin(s.ph) * 0.95 * s.amp
-    const air = !rt.grounded && !rt.board ? 1 : 0
+    const air = rt.fly ? 0.25 + soar : !rt.grounded && !rt.board ? 1 : 0
     const b = body.current!
     // dönüşte yana yatma
-    b.rotation.z += ((rt.board ? -rt.turn * 0.13 : 0) - b.rotation.z) * Math.min(1, dt * 8)
-    b.rotation.x += ((rt.board ? rt.speed * 0.006 : run ? 0.1 : 0) - b.rotation.x) * Math.min(1, dt * 8)
-    b.position.y = Math.abs(Math.cos(s.ph)) * 0.12 * s.amp
+    b.rotation.z += ((rt.board || rt.fly ? -rt.turn * 0.13 : 0) - b.rotation.z) * Math.min(1, dt * 8)
+    b.rotation.x += ((rt.fly ? soar * 1.15 : rt.board ? rt.speed * 0.006 : run ? 0.1 : 0) - b.rotation.x) * Math.min(1, dt * 8)
+    b.position.y = Math.abs(Math.cos(s.ph)) * 0.12 * s.amp + (rt.fly ? 0.3 + Math.sin(rt.t * 2.4) * 0.12 : 0)
     armL.current!.rotation.set(rt.board ? 0 : -sw - air * 2.4, 0, rt.board ? 1.1 : 0.12 + air * 0.4)
     armR.current!.rotation.set(rt.board ? 0 : sw - air * 2.4, 0, rt.board ? -1.1 : -0.12 - air * 0.4)
     const sit = rt.riding ? -1.35 : 0
-    legL.current!.rotation.set(rt.board ? -0.25 : sit + sw + air * 0.5, 0, rt.riding ? 0.45 : rt.board ? 0.18 : 0)
-    legR.current!.rotation.set(rt.board ? 0.25 : sit - sw - air * 0.3, 0, rt.riding ? -0.45 : rt.board ? -0.18 : 0)
+    legL.current!.rotation.set(rt.fly ? 0.15 + Math.sin(rt.t * 5) * 0.12 : rt.board ? -0.25 : sit + sw + air * 0.5, 0, rt.riding ? 0.45 : rt.board ? 0.18 : 0)
+    legR.current!.rotation.set(rt.fly ? 0.15 - Math.sin(rt.t * 5) * 0.12 : rt.board ? 0.25 : sit - sw - air * 0.3, 0, rt.riding ? -0.45 : rt.board ? -0.18 : 0)
     head.current!.rotation.set(0, Math.sin(rt.t * 0.7) * 0.12 * (1 - s.amp), Math.sin(rt.t * 1.9) * 0.03)
   })
   return (
@@ -295,7 +296,7 @@ export function LootView({ world }: { world: number }) {
 
     const T = tr.current
     T.acc += dt
-    if (rt.board && rt.speed > 3 && T.acc > 0.016) {
+    if ((rt.board || rt.fly) && rt.speed > 3 && T.acc > 0.016) {
       T.acc = 0
       const p = T.p[T.head++ % TRAIL]
       const side = (Math.random() - 0.5) * 0.9

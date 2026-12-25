@@ -8,6 +8,8 @@ import { WORLDS } from '../data/worlds'
 import { setPanel } from '../store/ui'
 import { usePetThumb } from '../three/thumbs'
 
+export const isTouch = matchMedia('(pointer: coarse)').matches
+
 export function Btn({ color = '#5fd068', className = '', children, onClick, ...p }: { color?: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button

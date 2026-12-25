@@ -1,4 +1,4 @@
-import { ArrowUpCircle, BookOpen, Check, Crosshair, HelpCircle, Menu, Egg, Landmark, FlaskConical, Lock, Map as MapIcon, PawPrint, Search, Settings, Sparkles, Swords, Ticket, Trash2, Unlock } from 'lucide-react'
+import { ArrowUpCircle, BookOpen, Check, Crosshair, HelpCircle, Menu, Egg, Landmark, FlaskConical, Lock, Map as MapIcon, PawPrint, Search, Settings, ShieldCheck, Sparkles, Swords, Ticket, Trash2, Unlock } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { sfx } from '../audio/sfx'
 import { BANK_MAX, BANK_OFFLINE, bankCost, bankRate, BOARDS, BOOSTS, fmt, vaultSize, fmtTime, INDEX_REWARDS, UPGRADES, upgradeCost, type BoostId } from '../data/meta'
@@ -8,6 +8,7 @@ import { SECRETS, WORLDS, zoneCost, ZONES } from '../data/worlds'
 import { equipBest, redeem, resetGame, teleportPlaza, teleportZone, toggleFarm, toggleRide } from '../game/actions'
 import { luckMult, interestCap, maxEquip, maxPets, nextInterest, teamPower, useGame, type Quality } from '../store/game'
 import { setPanel, toast, useUI } from '../store/ui'
+import { AdminPanel } from './Admin'
 import { Badges, Btn, CoinIcon, Cost, Panel, PetImg, petTitle, rarityBg, RarityTag } from './kit'
 
 type Filter = 'all' | 'big' | 'golden' | 'rainbow' | 'shiny' | 'equipped'
@@ -231,7 +232,7 @@ function BoostsPanel() {
 
 function CodesPanel() {
   const [v, setV] = useState('')
-  const [res, setRes] = useState<{ n: number; ok: boolean; text: string; pet?: string } | null>(null)
+  const [res, setRes] = useState<{ n: number; ok: boolean; text: string; pet?: string; admin?: boolean } | null>(null)
   const used = useGame((s) => s.codes)
   const hints = useUI((s) => s.hints)
   const go = () => {
@@ -251,7 +252,8 @@ function CodesPanel() {
         {res && (
           <div key={res.n} role="status" className={`anim-pop flex w-full items-center justify-center gap-3 rounded-2xl border-4 border-ink p-3 text-lg font-extrabold ${res.ok ? 'bg-[#a8f0b4]' : 'bg-[#ffb3b9]'}`}>
             {res.pet && <PetImg id={res.pet} className="h-20 w-20" />}
-            <span>{res.ok ? `Kazandın: ${res.text}` : res.text}</span>
+            <span>{res.ok && !res.admin ? `Kazandın: ${res.text}` : res.text}</span>
+            {res.admin && <Btn type="button" color="#e2243c" onClick={() => setPanel('admin')}>Admin menüsü</Btn>}
           </div>
         )}
       </form>
@@ -480,10 +482,12 @@ function BankPanel() {
 type MenuItem = [name: string, note: string, color: string, icon: ReactNode, fn: () => void, on?: boolean]
 function MenuPanel() {
   const farm = useGame((s) => s.settings.autoFarm)
+  const admin = useGame((s) => s.admin.on)
   const canRide = useGame((s) => s.pets.some((p) => PET_BY_ID[p.d].tier === 'dev'))
   const go = (p: Parameters<typeof setPanel>[0]) => () => { sfx.click(); setPanel(p) }
   const then = (fn: () => void) => () => { setPanel(null); fn() }
   const items: MenuItem[] = [
+    ...(admin ? [['ADMIN', 'Her şey', '#e2243c', <ShieldCheck key="i" />, go('admin')] as MenuItem] : []),
     ['Yumurtalar', 'Meydana git', '#ff7a59', <Egg key="i" />, teleportPlaza],
     ['Petler', 'Takımın', '#ff8f70', <PawPrint key="i" />, go('pets')],
     ['Işınlan', 'Bölgeler', '#4fc3ff', <MapIcon key="i" />, go('teleport')],
@@ -526,6 +530,7 @@ export function Panels() {
     case 'settings': return <SettingsPanel />
     case 'bank': return <BankPanel />
     case 'menu': return <MenuPanel />
+    case 'admin': return <AdminPanel />
     case 'golden':
     case 'rainbow': return <MachinePanel key={p} kind={p} />
     default: return null

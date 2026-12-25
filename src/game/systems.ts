@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { sfx } from '../audio/sfx'
 import { SECRETS, ZONES } from '../data/worlds'
-import { useGame } from '../store/game'
+import { adm, useGame } from '../store/game'
 import { toast, useUI } from '../store/ui'
 import { banner, stopAuto, toggleRide, warp } from './actions'
 import { KINDS, commandPets, updateBreakables, updateLoot, updatePets } from './combat'
@@ -31,6 +31,25 @@ function collide(L: Layout, maxZone: number, axis: 'x' | 'z', d: number) {
   }
 }
 export const RIDE_H = 7.2
+/** Admin uçuşu: Boşluk yükseltir, Shift alçaltır; harita sınırından öteye gidilmez */
+function fly(dt: number, L: Layout, free: boolean, k: number) {
+  const p = rt.pos
+  const up = free ? (rt.keys.has('Space') ? 1 : 0) - (rt.keys.has('ShiftLeft') || rt.keys.has('ShiftRight') ? 1 : 0) + rt.lift : 0
+  rt.velY += (THREE.MathUtils.clamp(up, -1, 1) * 17 * Math.min(3, k) - rt.velY) * Math.min(1, dt * 7)
+  p.y += rt.velY * dt
+  const f = floorAt(L, p.x, p.z, p.y)
+  const low = f ?? -6
+  if (p.y < low) {
+    p.y = low
+    rt.velY = 0
+  }
+  p.y = Math.min(p.y, 62)
+  p.x = THREE.MathUtils.clamp(p.x, -150, 200)
+  p.z = THREE.MathUtils.clamp(p.z, -4 * ZL, PLAZA.z1 + 60)
+  rt.groundY = f ?? 0
+  rt.grounded = false
+  rt.jump = false
+}
 
 export function updatePlayer(dt: number) {
   const ui = useUI.getState()
@@ -45,8 +64,9 @@ export function updatePlayer(dt: number) {
   if (k.has('KeyA') || k.has('ArrowLeft')) mx -= 1
   const len = Math.hypot(mx, mz)
   const free = !ui.hatch && ui.panel === null
-  const base = 13 * (1 + g.upgrades.speed * 0.06)
-  const target = free && len > 0.08 ? base * (rt.board ? 2.5 : rt.riding ? 1.9 : 1) * Math.min(1, len) : 0
+  const a = adm(g)
+  const base = 13 * (1 + g.upgrades.speed * 0.06) * a.speed
+  const target = free && len > 0.08 ? base * (rt.fly ? 2.2 : rt.board ? 2.5 : rt.riding ? 1.9 : 1) * Math.min(1, len) : 0
   rt.speed += (target - rt.speed) * Math.min(1, dt * (rt.board ? 6 : 14))
   if (rt.speed < 0.05) rt.speed = 0
   let turn = 0
@@ -63,7 +83,12 @@ export function updatePlayer(dt: number) {
   rt.turn += (THREE.MathUtils.clamp(turn, -5, 5) - rt.turn) * Math.min(1, dt * 8)
   const dist = rt.speed * dt
   const steps = Math.max(1, Math.ceil(dist / 0.7))
-  for (let i = 0; i < steps && dist > 0; i++) {
+  const ghost = rt.fly && a.walls
+  if (ghost && dist > 0) {
+    rt.pos.x += Math.sin(rt.yaw) * dist
+    rt.pos.z += Math.cos(rt.yaw) * dist
+  }
+  for (let i = 0; i < steps && dist > 0 && !ghost; i++) {
     collide(L, g.maxZone, 'x', (Math.sin(rt.yaw) * dist) / steps)
     collide(L, g.maxZone, 'z', (Math.cos(rt.yaw) * dist) / steps)
     if (rt.pos.y < 3)
@@ -77,6 +102,11 @@ export function updatePlayer(dt: number) {
           rt.pos.z = c.z + (dz / d) * q
         }
       }
+  }
+  if (rt.fly) {
+    fly(dt, L, free, a.speed)
+    rt.rideY += -rt.rideY * Math.min(1, dt * 9)
+    return
   }
   // zıplama ve yerçekimi
   if (rt.jump && rt.grounded && free) {

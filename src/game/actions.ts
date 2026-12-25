@@ -2,8 +2,9 @@ import { sfx } from '../audio/sfx'
 import { CODES, fmt } from '../data/meta'
 import { EGG_BY_ID, rollEgg } from '../data/eggs'
 import { PET_BY_ID, SHINY_CHANCE } from '../data/pets'
+import type { Variant } from '../data/types'
 import { WORLDS, zoneCost, zoneCurrency, ZONES } from '../data/worlds'
-import { luckMult, maxPets, newPet, useGame } from '../store/game'
+import { adm, luckMult, maxPets, newPet, useGame } from '../store/game'
 import { toast, useUI, type HatchResult } from '../store/ui'
 import { collectAll, ensureBreakables, syncPets } from './combat'
 import { GATE_HALF, PLAZA, zoneCz, zoneSpawn, ZL } from './layout'
@@ -33,7 +34,7 @@ export function enterWorld(w: number, at: [number, number, number]) {
   ensureBreakables()
 }
 export function teleportZone(z: number) {
-  if (z > useGame.getState().maxZone) return sfx.error()
+  if (!ZONES[z] || z > useGame.getState().maxZone) return sfx.error()
   stopAuto()
   sfx.warp()
   enterWorld(ZONES[z].world, zoneSpawn(z))
@@ -64,7 +65,7 @@ export function banner(title: string, sub: string) {
 }
 export function unlockZone(z: number) {
   const g = useGame.getState()
-  if (z !== g.maxZone + 1) return
+  if (!ZONES[z] || z !== g.maxZone + 1) return
   const cost = zoneCost(z)
   const cur = zoneCurrency(z)
   if (!g.pay(cur, cost)) {
@@ -82,7 +83,7 @@ export function unlockZone(z: number) {
   } else teleportZone(z)
 }
 
-export const canMulti = (n: number) => n < 8 || useGame.getState().upgrades.multi > 0
+export const canMulti = (n: number) => n < 8 || useGame.getState().upgrades.multi > 0 || useGame.getState().admin.on
 export function stopAuto() {
   if (useUI.getState().autoHatch) useUI.setState({ autoHatch: null })
 }
@@ -104,14 +105,15 @@ export function hatchEgg(eggId: string, want: number, auto = false): boolean {
     return false
   }
   const room = maxPets(g) - g.pets.length
+  const cost = adm(g).free ? 0 : egg.cost
   // otomatik modda son parayla açılabilecek kadarı açılır
-  const n = auto ? Math.min(want, Math.floor(g.coins[egg.world] / egg.cost), room) : want
+  const n = auto ? Math.min(want, cost ? Math.floor(g.coins[egg.world] / cost) : want, room) : want
   if (room < n || room <= 0) {
     toast('Çantan dolu! Petlerini bankadaki kasaya koy.', 'bad')
     sfx.error()
     return false
   }
-  if (n < 1 || !g.pay(egg.world, egg.cost * n)) {
+  if (n < 1 || !g.pay(egg.world, cost * n)) {
     toast(`Yetersiz ${WORLDS[egg.world].currency}`, 'bad')
     sfx.error()
     return false
@@ -147,6 +149,7 @@ export function toggleAuto(eggId: string, count: number) {
 }
 
 export function toggleBoard() {
+  toggleFly(false)
   if (rt.riding) dismount()
   rt.board = !rt.board
   sfx.board(rt.board)
@@ -175,6 +178,7 @@ export function toggleRide(u?: string) {
     sfx.error()
     return
   }
+  toggleFly(false)
   syncPets()
   if (rt.board) {
     rt.board = false
@@ -183,6 +187,57 @@ export function toggleRide(u?: string) {
   rt.riding = target
   useUI.setState({ riding: target, panel: null })
   sfx.warp()
+}
+// ---- admin modu
+/** Kodun kendisi kaynakta yazmaz, yalnızca özeti durur */
+const ADMIN = 'pwnf53ed4l'
+function digest(t: string) {
+  let a = 0xdeadbeef ^ t.length
+  let b = 0x41c6ce57 ^ t.length
+  for (let i = 0; i < t.length; i++) {
+    a = Math.imul(a ^ t.charCodeAt(i), 2654435761)
+    b = Math.imul(b ^ t.charCodeAt(i), 1597334677)
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909)
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36)
+}
+export function toggleFly(want = !rt.fly) {
+  if (want === rt.fly || (want && !useGame.getState().admin.on)) return
+  if (want && rt.riding) dismount()
+  if (want && rt.board) {
+    rt.board = false
+    useUI.setState({ board: false })
+  }
+  rt.fly = want
+  rt.lift = 0
+  if (want) rt.velY = 9
+  useUI.setState({ fly: want })
+  sfx.board(want)
+}
+export function closeAdmin() {
+  toggleFly(false)
+  useGame.getState().setAdmin({ on: false })
+  useUI.setState({ panel: null })
+  toast('Admin modu kapandı')
+}
+/** Admin menüsünden pet verme; çantada yer kalmadıysa sığdığı kadar verir */
+export function givePets(ids: string[], v: Variant, shiny: boolean, count: number) {
+  const g = useGame.getState()
+  const all = ids.flatMap((d) => Array.from({ length: count }, () => newPet(d, v, shiny))).slice(0, Math.max(0, maxPets(g) - g.pets.length))
+  if (!all.length) {
+    sfx.error()
+    toast('Çantan dolu', 'bad')
+    return 0
+  }
+  g.addPets(all, all.map((p) => p.d))
+  return all.length
+}
+export function openAllZones() {
+  useGame.setState({ maxZone: ZONES.length - 1 })
+  ensureBreakables()
+  sfx.unlock()
+  toast('Bütün bölgeler açıldı', 'good')
 }
 export function toggleFarm() {
   const g = useGame.getState()
@@ -216,9 +271,14 @@ export function warp(to: [number, number, number]) {
   stopAuto()
   placePlayer(to)
 }
-export function redeem(raw: string): { ok: boolean; text: string; pet?: string } {
+export function redeem(raw: string): { ok: boolean; text: string; pet?: string; admin?: boolean } {
   const code = raw.trim().toLocaleUpperCase('en-US')
   const g = useGame.getState()
+  if (digest('yumakya:' + code) === ADMIN) {
+    g.setAdmin({ on: true })
+    sfx.fanfare(1)
+    return { ok: true, text: 'Admin modu açıldı!', admin: true }
+  }
   const r = Object.hasOwn(CODES, code) ? CODES[code] : undefined
   if (!r) return { ok: false, text: code ? 'Geçersiz kod!' : 'Bir kod yaz.' }
   if (g.codes.includes(code)) return { ok: false, text: 'Bu kod zaten kullanıldı!' }
@@ -234,6 +294,7 @@ export function redeem(raw: string): { ok: boolean; text: string; pet?: string }
   return { ok: true, text: r.text, pet: r.pet }
 }
 export function resetGame() {
+  toggleFly(false)
   if (rt.riding) dismount()
   rt.board = false
   rt.loot.length = 0

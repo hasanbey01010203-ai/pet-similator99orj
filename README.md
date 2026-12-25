@@ -23,6 +23,7 @@ npm run build    # tip denetimi + dist/ çıktısı
 | E | Yumurta aç, kapı aç, makine/kiosk kullan |
 | Q | Ücretsiz hoverboard |
 | F / B / R | Otomatik saldırı / en iyileri tak / Dev pete bin |
+| P / V | Admin menüsü / uçma (yalnızca admin modu açıkken; Boşluk yükseltir, Shift alçaltır) |
 
 Dokunmatik cihazlarda ekranda yürüme çubuğu ve zıplama düğmesi çıkar.
 

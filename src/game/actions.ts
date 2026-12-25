@@ -1,0 +1,222 @@
+import { sfx } from '../audio/sfx'
+import { CODES, fmt } from '../data/meta'
+import { EGG_BY_ID, rollEgg } from '../data/eggs'
+import { PET_BY_ID, SHINY_CHANCE } from '../data/pets'
+import { WORLDS, zoneCost, zoneCurrency, ZONES } from '../data/worlds'
+import { luckMult, maxPets, newPet, useGame } from '../store/game'
+import { toast, useUI, type HatchResult } from '../store/ui'
+import { collectAll, ensureBreakables, syncPets } from './combat'
+import { GATE_HALF, zoneCz, zoneSpawn, ZL } from './layout'
+import { burst, rt } from './runtime'
+
+let key = 0
+export function placePlayer(p: [number, number, number]) {
+  rt.pos.set(...p)
+  rt.velY = 0
+  rt.lastSafe = [...p]
+  rt.groundY = p[1]
+  rt.panelT = 0
+  rt.pets.forEach((o, i) => o.pos.set(p[0] + Math.sin(i * 2) * 3, p[1], p[2] + 3))
+}
+export function enterWorld(w: number, at: [number, number, number]) {
+  if (rt.world !== w) {
+    if (rt.world >= 0) collectAll()
+    rt.world = w
+    rt.breakables = []
+    rt.manual = null
+    rt.scraps.length = 0
+    rt.portalOpen = false
+    rt.pets.forEach((p) => (p.target = null))
+    useGame.setState({ world: w })
+  }
+  placePlayer(at)
+  ensureBreakables()
+}
+export function teleportZone(z: number) {
+  if (z > useGame.getState().maxZone) return sfx.error()
+  stopAuto()
+  sfx.warp()
+  enterWorld(ZONES[z].world, zoneSpawn(z))
+  rt.cam.yaw = 0
+  rt.yaw = Math.PI
+  useUI.setState({ panel: null })
+  banner(ZONES[z].name, WORLDS[ZONES[z].world].name)
+}
+export function banner(title: string, sub: string) {
+  useUI.setState({ banner: { key: ++key, title, sub } })
+}
+export function unlockZone(z: number) {
+  const g = useGame.getState()
+  if (z !== g.maxZone + 1) return
+  const cost = zoneCost(z)
+  const cur = zoneCurrency(z)
+  if (!g.pay(cur, cost)) {
+    sfx.error()
+    toast(`${fmt(cost - g.coins[cur])} ${WORLDS[cur].currency} daha gerekli`, 'bad')
+    return
+  }
+  useGame.setState({ maxZone: z })
+  sfx.unlock()
+  toast(`${ZONES[z].name} açıldı!`, 'good')
+  if (ZONES[z].world === rt.world) {
+    const gz = zoneCz(z) + ZL / 2
+    for (let i = -2; i <= 2; i++) burst((i * GATE_HALF) / 2.5, 3, gz, 16, ['#ffffff', '#ffe14d', '#ff9dde', '#7df9ff'], 10, 0.4)
+    ensureBreakables()
+  } else teleportZone(z)
+}
+
+export const canMulti = (n: number) => n < 8 || useGame.getState().upgrades.multi > 0
+export function stopAuto() {
+  if (useUI.getState().autoHatch) useUI.setState({ autoHatch: null })
+}
+export function hatchEgg(eggId: string, want: number, auto = false): boolean {
+  const ui = useUI.getState()
+  if (ui.hatch) return false
+  const egg = EGG_BY_ID[eggId]
+  const g = useGame.getState()
+  if (!canMulti(want)) {
+    toast('8x açma için önce Yükseltmeler\'den satın al', 'bad')
+    sfx.error()
+    return false
+  }
+  const room = maxPets(g) - g.pets.length
+  // otomatik modda son parayla açılabilecek kadarı açılır
+  const n = auto ? Math.min(want, Math.floor(g.coins[egg.world] / egg.cost), room) : want
+  if (room < n || room <= 0) {
+    toast('Pet deposu dolu! Biraz yer aç.', 'bad')
+    sfx.error()
+    return false
+  }
+  if (n < 1 || !g.pay(egg.world, egg.cost * n)) {
+    toast(`Yetersiz ${WORLDS[egg.world].currency}`, 'bad')
+    sfx.error()
+    return false
+  }
+  const luck = luckMult(g)
+  const known = new Set(g.index)
+  const results: HatchResult[] = Array.from({ length: n }, () => {
+    const id = rollEgg(egg, luck)
+    const pet = newPet(id, 'normal', Math.random() < SHINY_CHANCE)
+    const isNew = !known.has(id)
+    known.add(id)
+    const r = PET_BY_ID[id].rarity
+    // ilk kez bulunan ve parıltılı petler asla otomatik silinmez
+    const deleted = !pet.s && !isNew && ((r === 'basic' && g.settings.delBasic) || (r === 'rare' && g.settings.delRare))
+    return { pet, isNew, deleted }
+  })
+  g.addPets(results.filter((r) => !r.deleted).map((r) => r.pet), results.map((r) => r.pet.d))
+  useGame.setState((s) => ({ stats: { ...s.stats, eggs: s.stats.eggs + n } }))
+  useUI.setState({ hatch: { key: ++key, eggId, results, fast: auto }, hatchPhase: 'shake', panel: null })
+  return true
+}
+export function finishHatch() {
+  const ui = useUI.getState()
+  useUI.setState({ hatch: null })
+  const a = ui.autoHatch
+  if (!a) return
+  if (useUI.getState().nearby?.egg !== a.eggId || !hatchEgg(a.eggId, a.count, true)) stopAuto()
+}
+export function toggleAuto(eggId: string, count: number) {
+  if (useUI.getState().autoHatch) return stopAuto()
+  useUI.setState({ autoHatch: { eggId, count } })
+  if (!useUI.getState().hatch && !hatchEgg(eggId, count, true)) stopAuto()
+}
+
+export function toggleBoard() {
+  if (rt.riding) dismount()
+  rt.board = !rt.board
+  sfx.board(rt.board)
+  useUI.setState({ board: rt.board })
+}
+function dismount() {
+  rt.riding = null
+  useUI.setState({ riding: null })
+}
+export function toggleRide(u?: string) {
+  if (rt.riding && (!u || u === rt.riding)) {
+    dismount()
+    sfx.jump()
+    return
+  }
+  const g = useGame.getState()
+  const isDev = (x: string) => PET_BY_ID[g.pets.find((p) => p.u === x)?.d ?? '']?.tier === 'dev'
+  const target = u ?? g.equipped.find(isDev) ?? g.pets.find((p) => isDev(p.u))?.u
+  if (!target || !isDev(target)) {
+    toast('Binmek için bir DEV pet bulmalısın', 'bad')
+    sfx.error()
+    return
+  }
+  if (!g.equipped.includes(target) && !g.toggleEquip(target)) {
+    toast('Boş pet slotu yok', 'bad')
+    sfx.error()
+    return
+  }
+  syncPets()
+  if (rt.board) {
+    rt.board = false
+    useUI.setState({ board: false })
+  }
+  rt.riding = target
+  useUI.setState({ riding: target, panel: null })
+  sfx.warp()
+}
+export function toggleFarm() {
+  const g = useGame.getState()
+  const v = !g.settings.autoFarm
+  g.setSetting('autoFarm', v)
+  if (!v) rt.pets.forEach((p) => (p.target = null))
+  sfx.click()
+  toast(v ? 'Auto-Farm açık' : 'Auto-Farm kapalı', v ? 'good' : 'info')
+}
+export function equipBest() {
+  useGame.getState().equipBest()
+  sfx.buy()
+  toast('En iyi petler takıldı', 'good')
+}
+export function interact() {
+  const ui = useUI.getState()
+  const n = ui.nearby
+  if (!n || ui.hatch || ui.panel) return
+  if (n.type === 'egg') hatchEgg(n.egg!, 1)
+  else if (n.type === 'gate') unlockZone(n.zone!)
+  else if (n.type === 'portal') {
+    if (n.zone! > useGame.getState().maxZone) unlockZone(n.zone!)
+    else teleportZone(n.zone!)
+  } else if (n.type === 'panel') {
+    sfx.click()
+    useUI.setState({ panel: n.panel! })
+  } else warp(n.to!)
+}
+export function warp(to: [number, number, number]) {
+  sfx.warp()
+  stopAuto()
+  placePlayer(to)
+}
+export function redeem(raw: string): { ok: boolean; text: string; pet?: string } {
+  const code = raw.trim().toLocaleUpperCase('en-US')
+  const g = useGame.getState()
+  const r = Object.hasOwn(CODES, code) ? CODES[code] : undefined
+  if (!r) return { ok: false, text: code ? 'Geçersiz kod!' : 'Bir kod yaz.' }
+  if (g.codes.includes(code)) return { ok: false, text: 'Bu kod zaten kullanıldı!' }
+  useGame.setState({ codes: [...g.codes, code] })
+  if (r.coins || r.gems) g.earn(0, r.coins ?? 0, r.gems ?? 0)
+  for (const [b, s] of Object.entries(r.boosts ?? {})) g.addBoost(b as 'coin', s)
+  if (r.pet) {
+    g.addPets([newPet(r.pet)], [r.pet])
+    const t = PET_BY_ID[r.pet].tier
+    sfx.fanfare(t === 'ulu' ? 3 : t === 'dev' ? 2 : 1)
+  } else sfx.unlock()
+  if (r.hints) useUI.setState({ hints: true })
+  return { ok: true, text: r.text, pet: r.pet }
+}
+export function resetGame() {
+  if (rt.riding) dismount()
+  rt.board = false
+  rt.loot.length = 0
+  rt.bankC = rt.bankG = 0
+  useGame.getState().reset()
+  useUI.setState({ panel: null, hatch: null, autoHatch: null, board: false, help: true, inSecret: null })
+  rt.world = -1
+  syncPets()
+  enterWorld(0, zoneSpawn(0))
+}

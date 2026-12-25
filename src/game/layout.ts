@@ -36,8 +36,17 @@ export interface Layout {
 export const zoneCz = (z: number) => -WORLDS.find((w) => w.zones.includes(z))!.zones.indexOf(z) * ZL
 export const zoneSpawn = (z: number): [number, number, number] => [0, 0, zoneCz(z) + 30]
 export const bossPos = (z: number): [number, number] => (z === 11 ? [0, zoneCz(z) - 24] : [22, zoneCz(z) - 32])
-export const eggPos = (z: number): [number, number] => [-14, zoneCz(z) + 25]
+/** Yumurta Meydanı: başlangıcın arkasında, her dünyanın yumurtaları ayrı bir basamakta */
+export const PLAZA = { z0: HL, z1: HL + 54, first: HL + 5, step: 12, rise: 0.6, open: 13 }
+export const plazaRow = (w: number) => ({ y: w * PLAZA.rise, z0: PLAZA.first + w * PLAZA.step, z: PLAZA.first + (w + 0.5) * PLAZA.step + 0.5 })
+export const eggPos = (z: number): [number, number, number] => {
+  const w = WORLDS.find((o) => o.zones.includes(z))!
+  const r = plazaRow(w.id)
+  return [((w.zones.length - 1) / 2 - w.zones.indexOf(z)) * 14, r.y, r.z]
+}
+export const BANK_POS: [number, number] = [-27, 18]
 export const GATE_HALF = 7
+export const PATH_HALF = 6
 
 /** Gizli #2: neredeyse görünmez bulut parkuru */
 export const OBBY = Array.from({ length: 9 }, (_, i) => ({
@@ -76,22 +85,32 @@ function build(w: number): Layout {
   // yan duvarlar: gizli geçitlerde boşluk bırakılır
   const side = (sgn: 1 | -1, gap: [number, number] | null) => {
     const x0 = sgn > 0 ? HW : -HW - 2
-    const seg = (a: number, b: number) => boxes.push({ x0, x1: x0 + 2, z0: a, z1: b, y0: -5, y1: 40 })
-    if (!gap) return seg(zEnd - 2, HL + 2)
+    const seg = (a: number, b: number) => boxes.push({ x0, x1: x0 + 2, z0: a, z1: b, y0: -5, y1: 40, cam: !gap })
+    if (!gap) return seg(zEnd - 2, PLAZA.z1)
     seg(zEnd - 2, gap[0])
-    seg(gap[1], HL + 2)
+    seg(gap[1], PLAZA.z1)
   }
   side(1, w === 0 ? [WATERFALL.z - 4, WATERFALL.z + 4] : null)
   side(-1, w === 1 ? [-2 * ZL - 4, -2 * ZL + 4] : null)
-  boxes.push({ x0: -HW - 2, x1: HW + 2, z0: HL, z1: HL + 2, y0: -5, y1: 40 })
+  boxes.push({ x0: -HW - 2, x1: HW + 2, z0: PLAZA.z1, z1: PLAZA.z1 + 2, y0: -5, y1: 40, cam: true })
+  for (const s of [-1, 1]) boxes.push({ x0: s > 0 ? PLAZA.open : -HW, x1: s > 0 ? HW : -PLAZA.open, z0: HL + 0.5, z1: HL + 2.5, y0: -1, y1: 40, cam: true })
+  floors.push({ x: 0, z: (PLAZA.z0 + PLAZA.z1) / 2, hx: HW + 0.5, hz: (PLAZA.z1 - PLAZA.z0) / 2, y: 0 })
+  for (let k = 1; k < 4; k++) {
+    const { y, z0 } = plazaRow(k)
+    floors.push({ x: 0, z: (z0 + PLAZA.z1) / 2, hx: HW + 0.5, hz: (PLAZA.z1 - z0) / 2 - 0.3, y })
+  }
+  for (const z of ZONES) {
+    const [ex, ey, ez] = eggPos(z.id)
+    interacts.push({ id: 'egg-z' + z.id, type: 'egg', x: ex, y: ey, z: ez, r: 6, egg: 'z' + z.id })
+    circles.push({ x: ex, z: ez, r: 2 })
+  }
+  interacts.push({ id: 'bank', type: 'panel', panel: 'bank', x: BANK_POS[0], y: 0, z: BANK_POS[1], r: 8, label: 'Banka' })
+  circles.push({ x: BANK_POS[0], z: BANK_POS[1], r: 4.4 })
   boxes.push({ x0: -HW - 2, x1: HW + 2, z0: zEnd - 2, z1: zEnd, y0: -5, y1: 40 })
 
   zones.forEach((zid, li) => {
     const cz = -li * ZL
     floors.push({ x: 0, z: cz, hx: HW + 0.5, hz: HL + 0.01, y: 0 })
-    const [ex, ez] = eggPos(zid)
-    interacts.push({ id: 'egg-z' + zid, type: 'egg', x: ex, y: 0, z: ez, r: 6.5, egg: 'z' + zid })
-    circles.push({ x: ex, z: ez, r: 2 })
     if (li < zones.length - 1) {
       const gz = cz - HL
       for (const s of [-1, 1])
@@ -106,7 +125,7 @@ function build(w: number): Layout {
     const r = rng(zid + 11)
     const list: DecorItem[] = []
     const pads: [number, number, number][] = [
-      [0, cz + 34, 9], [ex, ez, 6], [...bossPos(zid), 7] as [number, number, number], [0, cz - 40, 11], [22, cz + 22, 6], [22, cz + 34, 6],
+      [0, cz + 34, 9], [BANK_POS[0], BANK_POS[1], li === 0 ? 9 : 0], [...bossPos(zid), 7] as [number, number, number], [0, cz - 40, 11], [22, cz + 22, 6], [22, cz + 34, 6],
       [-27, cz + 34, 6], [PANEL_POS.x, cz + PANEL_POS.z, zid === 7 ? 5 : 0], [36, WATERFALL.z, zid === 0 ? 7 : 0],
       [-36, cz, zid === 6 ? 7 : 0],
     ]
@@ -120,6 +139,8 @@ function build(w: number): Layout {
           if (place === 'in') {
             x = (r() - 0.5) * (ZW - 14)
             z = cz + (r() - 0.5) * (ZL - 10)
+            // ortadaki yol boş kalır
+            if (Math.abs(x) < PATH_HALF + 1.5) continue
           } else if (place === 'edge') {
             x = (r() < 0.5 ? -1 : 1) * (HW - 2.5 - r() * 6)
             z = cz + (r() - 0.5) * (ZL - 10)

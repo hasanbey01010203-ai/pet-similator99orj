@@ -5,7 +5,7 @@ import { bestNormalPower, PET_BY_ID, petPower, TIERS, zoneScale } from '../data/
 import { WORLDS } from '../data/worlds'
 import { coinMult, damageMult, teamPower, useGame } from '../store/game'
 import { toast } from '../store/ui'
-import { bossPos, eggPos, LAYOUTS, zoneCz } from './layout'
+import { bossPos, LAYOUTS, zoneCz } from './layout'
 import { burst, rt, type Breakable, type BreakKind, type Loot, type PetRt } from './runtime'
 
 export const KINDS: Record<BreakKind, { name: string; hp: number; r: number; h: number; weight: number; coin: number; gems: number; gemChance: number; respawn: number; bits: number; colors: string[] }> = {
@@ -32,12 +32,11 @@ function place(b: Breakable) {
   } else {
     b.kind = pickKind()
     const cz = zoneCz(b.zone)
-    const [ex, ez] = eggPos(b.zone)
     const [bx, bz] = bossPos(b.zone)
     for (let t = 0; t < 40; t++) {
       b.x = (Math.random() - 0.5) * 56
       b.z = cz + 15 - Math.random() * 50
-      if (Math.hypot(b.x - bx, b.z - bz) < 8.5 || Math.hypot(b.x - ex, b.z - ez) < 7) continue
+      if (Math.hypot(b.x - bx, b.z - bz) < 8.5) continue
       if (Math.abs(b.x) < 9 && b.z < cz - 31) continue
       if (b.x > 25 && b.z < cz - 28) continue
       if (LAYOUTS[rt.world].circles.some((c) => Math.hypot(c.x - b.x, c.z - b.z) < c.r + 2)) continue
@@ -222,11 +221,13 @@ export function updatePets(dt: number) {
   const farm = g.settings.autoFarm
   // hedef adayları
   cands.length = 0
+  // kırması uzun sürecek nesne daha uzakmış gibi sayılır: zayıf petler önce kolay olanlara gider
+  const dps = Math.max(1, (rt.pets.reduce((a, p) => a + p.power, 0) * mult) / HIT_EVERY)
   if (farm)
     for (const b of rt.breakables) {
       if (!b.alive) continue
       const d = Math.hypot(b.x - rt.pos.x, b.z - rt.pos.z)
-      if (d < 42 && Math.abs(rt.pos.y) < 6) cands.push({ b, d: b.boss ? d + 14 : d })
+      if (d < 42 && Math.abs(rt.pos.y) < 6) cands.push({ b, d: d + Math.min(45, (b.hp / dps) * 1.5) })
     }
   cands.sort((a, b) => a.d - b.d)
   const spread = Math.min(cands.length, 5)

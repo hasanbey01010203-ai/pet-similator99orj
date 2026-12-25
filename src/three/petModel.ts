@@ -13,6 +13,8 @@ const lazy = <T,>(f: () => T) => {
   return () => (v ??= f())
 }
 export const feltMat = lazy(() => new THREE.MeshStandardMaterial({ vertexColors: true, map: feltTex(), roughness: 0.95, envMapIntensity: 0.35 }))
+/** dünya blokları: dokusuz, hafif parlak plastik */
+export const blockMat = lazy(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }))
 export const glowMat = lazy(() => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }))
 const goldMat = lazy(() => new THREE.MeshStandardMaterial({ color: '#ffc021', metalness: 0.92, roughness: 0.24, envMapIntensity: 1.1, emissive: '#7a3d00', emissiveIntensity: 0.35 }))
 const rainbowMat = lazy(() => {

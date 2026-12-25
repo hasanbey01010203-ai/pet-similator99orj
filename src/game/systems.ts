@@ -5,7 +5,7 @@ import { useGame } from '../store/game'
 import { toast, useUI } from '../store/ui'
 import { banner, stopAuto, toggleRide, warp } from './actions'
 import { KINDS, commandPets, updateBreakables, updateLoot, updatePets } from './combat'
-import { LAYOUTS, PANEL_POS, type Box, type Interact, type Layout, ZL } from './layout'
+import { LAYOUTS, PANEL_POS, type Box, type Interact, type Layout, PLAZA, ZL } from './layout'
 import { rt } from './runtime'
 
 const R = 0.65
@@ -94,7 +94,7 @@ export function updatePlayer(dt: number) {
     rt.velY = 0
     rt.grounded = true
     rt.groundY = f
-    if (f === 0 && Math.abs(rt.pos.x) < 36) rt.lastSafe = [rt.pos.x, 0, rt.pos.z]
+    if (f < 2 && Math.abs(rt.pos.x) < 36) rt.lastSafe = [rt.pos.x, f, rt.pos.z]
   } else rt.grounded = false
   if (rt.pos.y < -22) {
     const [x, y, z] = rt.lastSafe
@@ -160,6 +160,11 @@ export function updateTriggers(dt: number) {
         toast('Gizli oda bulundu! +500 Gem', 'good')
       }
     }
+  }
+  const plaza = inS === null && rt.pos.z > PLAZA.z0 && Math.abs(rt.pos.x) < 45
+  if (plaza !== ui.plaza) {
+    useUI.setState({ plaza })
+    if (plaza) banner('Yumurta Meydanı', 'Tüm yumurtalar burada')
   }
   if (inS === null && Math.abs(rt.pos.x) < 60) {
     const zs = ZONES.filter((z) => z.world === rt.world)

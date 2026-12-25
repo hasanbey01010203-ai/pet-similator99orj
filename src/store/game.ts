@@ -1,8 +1,10 @@
 import { create } from 'zustand'
 import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware'
-import { BOOSTS, INDEX_REWARDS, UPGRADES, upgradeCost, type BoardId, type BoostId, type UpgradeId } from '../data/meta'
+import { BANK_MAX, BANK_OFFLINE, bankCost, bankRate, BOOSTS, vaultSize, INDEX_REWARDS, UPGRADES, upgradeCost, type BoardId, type BoostId, type UpgradeId } from '../data/meta'
 import { bestNormalPower, PET_BY_ID, petPower } from '../data/pets'
 import type { OwnedPet, Variant } from '../data/types'
+import { WORLDS } from '../data/worlds'
+import { zoneScale } from '../data/pets'
 
 export type Quality = 'low' | 'medium' | 'high'
 export interface SaveData {
@@ -26,6 +28,9 @@ export interface SaveData {
   }
   stats: { eggs: number; broken: number }
   seenHelp: boolean
+  bank: { coins: [number, number, number, number]; level: number; at: number }
+  /** bankadaki pet kasası */
+  vault: OwnedPet[]
 }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 export const newPet = (d: string, v: Variant = 'normal', s = false): OwnedPet => ({ u: uid(), d, v, s, l: false })
@@ -37,8 +42,9 @@ function fresh(): SaveData {
     upgrades: { slots: 0, damage: 0, speed: 0, magnet: 0, luck: 0, multi: 0, storage: 0 },
     potions: { coin: 1, damage: 0, luck: 1 }, boosts: { coin: 0, damage: 0, luck: 0 },
     codes: [], index: ['tekir'], secrets: [],
-    settings: { sfx: true, music: true, autoFarm: false, delBasic: false, delRare: false, board: 'mavi', quality: 'medium' },
+    settings: { sfx: true, music: true, autoFarm: true, delBasic: false, delRare: false, board: 'mavi', quality: 'medium' },
     stats: { eggs: 0, broken: 0 }, seenHelp: false,
+    bank: { coins: [0, 0, 0, 0], level: 0, at: Date.now() }, vault: [],
   }
 }
 
@@ -57,6 +63,12 @@ interface Actions {
   toggleLock: (u: string) => void
   deletePets: (us: string[]) => void
   fuse: (d: string, from: Variant, shiny: boolean) => OwnedPet | null
+  bankMove: (world: number, frac: number, dir: 'in' | 'out') => number
+  bankUpgrade: () => boolean
+  /** Geçen her tam dakika için faiz işler; dünya başına kazancı döndürür */
+  bankTick: () => { earned: number[]; minutes: number } | null
+  vaultIn: (us: string[]) => number
+  vaultOut: (us: string[]) => number
   setSetting: <K extends keyof SaveData['settings']>(k: K, v: SaveData['settings'][K]) => void
   reset: () => void
 }
@@ -104,6 +116,12 @@ export const indexBonus = (n: number) =>
   INDEX_REWARDS.reduce((a, r) => (n >= r.need ? { slots: a.slots + (r.slots ?? 0), luck: a.luck + (r.luck ?? 0) } : a), { slots: 0, luck: 0 })
 export const maxEquip = (s: SaveData) => Math.min(15, 4 + s.upgrades.slots + indexBonus(s.index.length).slots)
 export const maxPets = (s: SaveData) => 200 + s.upgrades.storage * 100
+/** Dakikada en fazla bu kadar faiz işler (dünyadaki en ileri açık bölgenin yumurta fiyatına bağlı) */
+export function interestCap(s: SaveData, world: number): number {
+  const top = Math.max(...WORLDS[world].zones.filter((z) => z <= s.maxZone), WORLDS[world].zones[0])
+  return 100 * zoneScale(top) * (5 + s.bank.level * 5)
+}
+export const nextInterest = (s: SaveData, world: number) => Math.min(s.bank.coins[world] * bankRate(s.bank.level), interestCap(s, world))
 export const luckMult = (s: SaveData) =>
   (1 + s.upgrades.luck * 0.1 + indexBonus(s.index.length).luck) * (s.boosts.luck > 0 ? BOOSTS.luck.mult : 1)
 export const damageMult = (s: SaveData) => (1 + s.upgrades.damage * 0.2) * (s.boosts.damage > 0 ? BOOSTS.damage.mult : 1)
@@ -202,6 +220,59 @@ export const useGame = create<GameState>()(
         set({ pets: [...s.pets.filter((p) => !used.has(p.u)), made], equipped: s.equipped.filter((u) => !used.has(u)) })
         return made
       },
+      bankMove: (world, frac, dir) => {
+        const s = get()
+        const n = Math.floor((dir === 'in' ? s.coins[world] : s.bank.coins[world]) * frac)
+        if (n < 1) return 0
+        const coins = [...s.coins] as SaveData['coins']
+        const inBank = [...s.bank.coins] as SaveData['coins']
+        coins[world] += dir === 'in' ? -n : n
+        inBank[world] += dir === 'in' ? n : -n
+        set({ coins, bank: { ...s.bank, coins: inBank } })
+        return n
+      },
+      bankUpgrade: () => {
+        const s = get()
+        const cost = bankCost(s.bank.level)
+        if (s.bank.level >= BANK_MAX || s.gems < cost) return false
+        set({ gems: s.gems - cost, bank: { ...s.bank, level: s.bank.level + 1 } })
+        return true
+      },
+      bankTick: () => {
+        const s = get()
+        const now = Date.now()
+        // bilgisayar saati geri alınmışsa sayaç yeniden başlar
+        if (now < s.bank.at) {
+          set({ bank: { ...s.bank, at: now } })
+          return null
+        }
+        const minutes = Math.floor((now - s.bank.at) / 60000)
+        if (minutes < 1) return null
+        const n = Math.min(minutes, BANK_OFFLINE)
+        const r = bankRate(s.bank.level)
+        const earned = s.bank.coins.map((c, w) => {
+          const cap = interestCap(s, w)
+          let b = c
+          for (let i = 0; i < n; i++) b += Math.min(b * r, cap)
+          return b - c
+        })
+        set({ bank: { ...s.bank, coins: s.bank.coins.map((c, w) => c + earned[w]) as SaveData['coins'], at: s.bank.at + minutes * 60000 } })
+        return { earned, minutes }
+      },
+      vaultIn: (us) => {
+        const s = get()
+        const pick = new Set(us.slice(0, Math.max(0, vaultSize(s.bank.level) - s.vault.length)))
+        const moved = s.pets.filter((p) => pick.has(p.u))
+        if (moved.length) set({ pets: s.pets.filter((p) => !pick.has(p.u)), vault: [...s.vault, ...moved], equipped: s.equipped.filter((u) => !pick.has(u)) })
+        return moved.length
+      },
+      vaultOut: (us) => {
+        const s = get()
+        const pick = new Set(us.slice(0, Math.max(0, maxPets(s) - s.pets.length)))
+        const moved = s.vault.filter((p) => pick.has(p.u))
+        if (moved.length) set({ vault: s.vault.filter((p) => !pick.has(p.u)), pets: [...s.pets, ...moved] })
+        return moved.length
+      },
       setSetting: (k, v) => set((s) => ({ settings: { ...s.settings, [k]: v } })),
       reset: () => {
         set(fresh())
@@ -211,17 +282,22 @@ export const useGame = create<GameState>()(
     {
       name: 'yumakya-save-v1',
       storage,
-      version: 1,
+      version: 2,
+      // 2: petler artık kendiliğinden saldırır; eski kayıtlarda da açılır
+      migrate: (old, v) => {
+        const p = old as SaveData
+        return v < 2 && p?.settings ? { ...p, settings: { ...p.settings, autoFarm: true } } : p
+      },
       partialize: (s): SaveData => ({
         coins: s.coins, gems: s.gems, pets: s.pets, equipped: s.equipped, maxZone: s.maxZone, world: s.world, lastZone: s.lastZone,
         upgrades: s.upgrades, potions: s.potions, boosts: s.boosts, codes: s.codes, index: s.index, secrets: s.secrets,
-        settings: s.settings, stats: s.stats, seenHelp: s.seenHelp,
+        settings: s.settings, stats: s.stats, seenHelp: s.seenHelp, bank: s.bank, vault: s.vault,
       }),
       merge: (saved, cur) => {
         const p = (saved ?? {}) as Partial<SaveData>
         const pets = (p.pets ?? cur.pets).filter((x) => PET_BY_ID[x.d])
         return {
-          ...cur, ...p, pets,
+          ...cur, ...p, pets, bank: { ...cur.bank, ...p.bank }, vault: (p.vault ?? []).filter((x) => PET_BY_ID[x.d]),
           upgrades: { ...cur.upgrades, ...p.upgrades }, potions: { ...cur.potions, ...p.potions },
           boosts: { ...cur.boosts, ...p.boosts }, settings: { ...cur.settings, ...p.settings }, stats: { ...cur.stats, ...p.stats },
         }

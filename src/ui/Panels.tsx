@@ -1,13 +1,13 @@
-import { ArrowUpCircle, BookOpen, Check, FlaskConical, Lock, Map as MapIcon, PawPrint, Search, Settings, Sparkles, Swords, Ticket, Trash2, Unlock } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { ArrowUpCircle, BookOpen, Check, Crosshair, HelpCircle, Menu, Egg, Landmark, FlaskConical, Lock, Map as MapIcon, PawPrint, Search, Settings, Sparkles, Swords, Ticket, Trash2, Unlock } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { sfx } from '../audio/sfx'
-import { BOARDS, BOOSTS, fmt, fmtTime, INDEX_REWARDS, UPGRADES, upgradeCost, type BoostId } from '../data/meta'
+import { BANK_MAX, BANK_OFFLINE, bankCost, bankRate, BOARDS, BOOSTS, fmt, vaultSize, fmtTime, INDEX_REWARDS, UPGRADES, upgradeCost, type BoostId } from '../data/meta'
 import { bestNormalPower, PET_BY_ID, petPower, PETS } from '../data/pets'
 import type { OwnedPet, Variant } from '../data/types'
 import { SECRETS, WORLDS, zoneCost, ZONES } from '../data/worlds'
-import { equipBest, redeem, resetGame, teleportZone, toggleFarm, toggleRide } from '../game/actions'
-import { luckMult, maxEquip, maxPets, teamPower, useGame, type Quality } from '../store/game'
-import { toast, useUI } from '../store/ui'
+import { equipBest, redeem, resetGame, teleportPlaza, teleportZone, toggleFarm, toggleRide } from '../game/actions'
+import { luckMult, interestCap, maxEquip, maxPets, nextInterest, teamPower, useGame, type Quality } from '../store/game'
+import { setPanel, toast, useUI } from '../store/ui'
 import { Badges, Btn, CoinIcon, Cost, Panel, PetImg, petTitle, rarityBg, RarityTag } from './kit'
 
 type Filter = 'all' | 'big' | 'golden' | 'rainbow' | 'shiny' | 'equipped'
@@ -111,6 +111,7 @@ function TeleportPanel() {
   return (
     <Panel title="Işınlan" icon={<MapIcon size={28} strokeWidth={3} />} color="#4fc3ff">
       <div className="space-y-3">
+        <Btn color="#ff7a59" className="w-full py-2 text-xl" onClick={teleportPlaza}><Egg size={24} strokeWidth={3} />Yumurta Meydanı</Btn>
         {WORLDS.map((w) => (
           <section key={w.id} className="rounded-2xl border-4 border-ink p-2" style={{ background: w.color + '55' }}>
             <h3 className="mb-1.5 flex items-center gap-2 text-lg font-extrabold"><CoinIcon world={w.id} />{w.name}</h3>
@@ -283,7 +284,7 @@ function SettingsPanel() {
       <div className="space-y-2">
         <Toggle label="Ses efektleri" on={s.sfx} set={() => set('sfx', !s.sfx)} />
         <Toggle label="Müzik" on={s.music} set={() => set('music', !s.music)} />
-        <Toggle label="Auto-Farm" note="Petler yakındaki nesnelere kendiliğinden saldırır" on={s.autoFarm} set={toggleFarm} />
+        <Toggle label="Otomatik saldırı" note="Petler yakındaki nesnelere kendiliğinden saldırır" on={s.autoFarm} set={toggleFarm} />
         <Toggle label="Sıradan petleri otomatik sil" note="Yeni keşifler ve parıltılılar korunur" on={s.delBasic} set={() => set('delBasic', !s.delBasic)} />
         <Toggle label="Nadir petleri otomatik sil" on={s.delRare} set={() => set('delRare', !s.delRare)} />
         <div className="rounded-2xl border-4 border-ink bg-white p-3">
@@ -365,6 +366,154 @@ function MachinePanel({ kind }: { kind: 'golden' | 'rainbow' }) {
   )
 }
 
+const pct = (r: number) => '%' + (r * 100).toLocaleString('tr', { maximumFractionDigits: 2 })
+function BankMoney() {
+  const s = useGame()
+  const [w, setW] = useState(s.world)
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(t)
+  }, [])
+  const left = Math.max(0, Math.min(60, 60 - (now - s.bank.at) / 1000))
+  const move = (f: number, dir: 'in' | 'out') => {
+    const n = s.bankMove(w, f, dir)
+    if (n) {
+      sfx.coin()
+      toast(`${fmt(n)} ${WORLDS[w].currency} ${dir === 'in' ? 'yatırıldı' : 'çekildi'}`, 'good')
+    } else sfx.error()
+  }
+  const lvl = s.bank.level
+  const full = lvl >= BANK_MAX
+  const row = (dir: 'in' | 'out', have: number) => (
+    <div className="grid grid-cols-[4.5rem_1fr_1fr_1fr] items-center gap-2">
+      <b className="text-lg">{dir === 'in' ? 'Yatır' : 'Çek'}</b>
+      {([[0.25, '%25'], [0.5, '%50'], [1, 'Hepsi']] as const).map(([f, n]) => (
+        <Btn key={n} color={dir === 'in' ? '#5fd068' : '#ffb52e'} disabled={Math.floor(have * f) < 1} className="py-1.5 text-lg" onClick={() => move(f, dir)}>{n}</Btn>
+      ))}
+    </div>
+  )
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        {WORLDS.filter((o) => o.zones[0] <= s.maxZone).map((o) => (
+          <button key={o.id} aria-pressed={w === o.id} onClick={() => { sfx.click(); setW(o.id) }} className={`flex items-center gap-1.5 rounded-xl border-4 border-ink px-2 py-0.5 font-bold active:scale-95 ${w === o.id ? 'bg-ink text-white' : 'bg-white'}`}><CoinIcon world={o.id} />{o.currency}</button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-2xl border-4 border-ink bg-white p-3"><span className="font-bold">Cüzdanın</span><div className="flex items-center gap-2 text-3xl font-extrabold tabular-nums"><CoinIcon world={w} size={30} />{fmt(s.coins[w])}</div></div>
+        <div className="rounded-2xl border-4 border-ink bg-[#c9f5d8] p-3"><span className="font-bold">Bankada</span><div className="flex items-center gap-2 text-3xl font-extrabold tabular-nums"><CoinIcon world={w} size={30} />{fmt(s.bank.coins[w])}</div></div>
+      </div>
+      {row('in', s.coins[w])}
+      {row('out', s.bank.coins[w])}
+      <div className="rounded-2xl border-4 border-ink bg-white p-3">
+        <div className="flex justify-between font-bold"><span>Sonraki faiz: +{fmt(nextInterest(s, w))}</span><span className="tabular-nums">{Math.ceil(left)} sn</span></div>
+        <div className="mt-1 h-5 overflow-hidden rounded-full border-[3px] border-ink bg-sand"><div className="h-full bg-[#2fae6e]" style={{ width: `${(1 - left / 60) * 100}%` }} /></div>
+        <p className="mt-1.5 text-sm font-semibold">Dakikada {pct(bankRate(lvl))} faiz, en fazla {fmt(interestCap(s, w))} {WORLDS[w].currency}. Oyun kapalıyken {BANK_OFFLINE / 60} saate kadar işler.</p>
+      </div>
+      <div className="flex items-center gap-3 rounded-2xl border-4 border-ink bg-[#e6d6ff] p-3">
+        <div className="flex-1"><b className="text-lg leading-tight">Banka seviyesi {lvl}/{BANK_MAX}</b>
+          <div className="text-sm font-semibold">{full ? 'En yüksek seviye' : `Sonraki: ${pct(bankRate(lvl + 1))} faiz, ${vaultSize(lvl + 1)} pet yeri`}</div></div>
+        <Btn color="#4fc3ff" disabled={full || s.gems < bankCost(lvl)} className="min-w-24 py-1.5" onClick={() => (s.bankUpgrade() ? sfx.buy() : sfx.error())}>{full ? 'TAM' : <Cost gem n={bankCost(lvl)} />}</Btn>
+      </div>
+    </div>
+  )
+}
+function BankVault() {
+  const s = useGame()
+  const best = bestNormalPower(s.pets)
+  const eq = new Set(s.equipped)
+  const cap = vaultSize(s.bank.level)
+  const sort = (a: OwnedPet[]) => [...a].sort((x, y) => petPower(y, best) - petPower(x, best))
+  const put = (us: string[]) => {
+    const n = s.vaultIn(us)
+    if (n < us.length) toast('Kasa dolu! Banka seviyesini yükselt.', 'bad')
+    if (n) sfx.pop()
+    else sfx.error()
+  }
+  const take = (us: string[]) => {
+    const n = s.vaultOut(us)
+    if (n < us.length) toast('Çantan dolu', 'bad')
+    if (n) sfx.pop()
+    else sfx.error()
+  }
+  const grid = (list: OwnedPet[], fn: (u: string) => void, act: string) => (
+    <div className="scroll grid max-h-[38vh] grid-cols-[repeat(auto-fill,minmax(80px,1fr))] content-start gap-1.5 p-1">
+      {sort(list).slice(0, 200).map((p) => (
+        <button key={p.u} title={`${petTitle(p)}: ${act}`} onClick={() => fn(p.u)} style={rarityBg(p.d)} className={`relative flex flex-col items-center rounded-2xl border-4 pt-1 transition-transform hover:-translate-y-0.5 active:scale-95 ${eq.has(p.u) ? 'border-[#2fb457]' : 'border-ink'}`}>
+          <Badges p={p} />
+          <PetImg id={p.d} v={p.v} className="h-14 w-14" />
+          <span className="w-full rounded-b-xl bg-ink/85 text-center text-xs font-extrabold text-white">{fmt(petPower(p, best))}</span>
+        </button>
+      ))}
+    </div>
+  )
+  const idle = s.pets.filter((p) => !eq.has(p.u))
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      <section className="rounded-2xl border-4 border-ink bg-white p-2">
+        <div className="mb-1.5 flex items-center justify-between gap-2"><b className="text-lg leading-tight">Çantan {s.pets.length}/{maxPets(s)}</b><Btn color="#5fd068" disabled={!idle.length} onClick={() => put(sort(idle).map((p) => p.u))}>Boştakileri yatır</Btn></div>
+        {grid(s.pets, (u) => put([u]), 'kasaya koy')}
+      </section>
+      <section className="rounded-2xl border-4 border-ink bg-[#c9f5d8] p-2">
+        <div className="mb-1.5 flex items-center justify-between gap-2"><b className="text-lg leading-tight">Kasa {s.vault.length}/{cap}</b><Btn color="#ffb52e" disabled={!s.vault.length} onClick={() => take(sort(s.vault).map((p) => p.u))}>Hepsini çek</Btn></div>
+        {s.vault.length ? grid(s.vault, (u) => take([u]), 'geri al') : <p className="py-6 text-center font-bold">Kasa boş. Çantandaki bir pete dokununca buraya taşınır.</p>}
+      </section>
+      <p className="text-sm font-semibold md:col-span-2">Kasadaki petler çantada yer kaplamaz ve silinmez, ama savaşmaz.</p>
+    </div>
+  )
+}
+function BankPanel() {
+  const [tab, setTab] = useState<'money' | 'vault'>('money')
+  return (
+    <Panel title="Banka" icon={<Landmark size={28} strokeWidth={3} />} color="#2fae6e" wide={tab === 'vault'}>
+      <div className="mb-3 grid grid-cols-2 gap-2">
+        {([['money', 'Para ve faiz'], ['vault', 'Pet kasası']] as const).map(([k, n]) => (
+          <button key={k} aria-pressed={tab === k} onClick={() => { sfx.click(); setTab(k) }} className={`rounded-xl border-4 border-ink py-1 text-lg font-extrabold active:scale-95 ${tab === k ? 'bg-ink text-white' : 'bg-white'}`}>{n}</button>
+        ))}
+      </div>
+      {tab === 'money' ? <BankMoney /> : <BankVault />}
+    </Panel>
+  )
+}
+
+type MenuItem = [name: string, note: string, color: string, icon: ReactNode, fn: () => void, on?: boolean]
+function MenuPanel() {
+  const farm = useGame((s) => s.settings.autoFarm)
+  const canRide = useGame((s) => s.pets.some((p) => PET_BY_ID[p.d].tier === 'dev'))
+  const go = (p: Parameters<typeof setPanel>[0]) => () => { sfx.click(); setPanel(p) }
+  const then = (fn: () => void) => () => { setPanel(null); fn() }
+  const items: MenuItem[] = [
+    ['Yumurtalar', 'Meydana git', '#ff7a59', <Egg key="i" />, teleportPlaza],
+    ['Petler', 'Takımın', '#ff8f70', <PawPrint key="i" />, go('pets')],
+    ['Işınlan', 'Bölgeler', '#4fc3ff', <MapIcon key="i" />, go('teleport')],
+    ['Banka', 'Faiz ve kasa', '#2fae6e', <Landmark key="i" />, go('bank')],
+    ['Yükselt', 'Güçlen', '#5fd068', <ArrowUpCircle key="i" />, go('upgrades')],
+    ['İksirler', 'Boost', '#ff7fc4', <FlaskConical key="i" />, go('boosts')],
+    ['Index', 'Koleksiyon', '#b45cff', <BookOpen key="i" />, go('index')],
+    ['Kodlar', 'Ödül al', '#ffb52e', <Ticket key="i" />, go('codes')],
+    ['En İyiler', 'En güçlüleri tak', '#f0a800', <Sparkles key="i" />, then(equipBest)],
+    ['Oto Saldırı', farm ? 'Açık' : 'Kapalı', farm ? '#3fc562' : '#a59bb3', <Crosshair key="i" />, toggleFarm, farm],
+    ...(canRide ? [["Dev'e Bin", 'Dev petine bin', '#9a45e6', <PawPrint key="i" />, then(() => toggleRide())] as MenuItem] : []),
+    ['Ayarlar', 'Ses, grafik', '#8f86a8', <Settings key="i" />, go('settings')],
+    ['Yardım', 'Tuşlar', '#6fa8c9', <HelpCircle key="i" />, then(() => useUI.setState({ help: true }))],
+  ]
+  return (
+    <Panel title="Menü" icon={<Menu size={28} strokeWidth={4} />} color="#ff7a59">
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-2.5">
+        {items.map(([name, note, color, icon, fn, on]) => (
+          <button key={name} aria-pressed={on} onClick={fn} style={{ background: color }}
+            className="stitch flex min-h-24 flex-col items-center justify-center gap-0.5 rounded-2xl border-4 border-ink p-1 text-white shadow-[0_4px_0_#3b2a4a] transition-transform hover:brightness-110 active:scale-95 [&>svg]:h-9 [&>svg]:w-9 [&>svg]:stroke-[3]">
+            {icon}
+            <span className="outline-text outline-sm text-base font-extrabold leading-tight">{name}</span>
+            <span className="rounded-md bg-ink/60 px-1.5 text-xs font-bold leading-tight">{note}</span>
+          </button>
+        ))}
+      </div>
+    </Panel>
+  )
+}
+
 export function Panels() {
   const p = useUI((s) => s.panel)
   switch (p) {
@@ -375,6 +524,8 @@ export function Panels() {
     case 'boosts': return <BoostsPanel />
     case 'codes': return <CodesPanel />
     case 'settings': return <SettingsPanel />
+    case 'bank': return <BankPanel />
+    case 'menu': return <MenuPanel />
     case 'golden':
     case 'rainbow': return <MachinePanel key={p} kind={p} />
     default: return null

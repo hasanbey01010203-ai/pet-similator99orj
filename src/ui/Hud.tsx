@@ -1,14 +1,14 @@
-import { ArrowUp, ArrowUpCircle, BookOpen, Crosshair, FlaskConical, HelpCircle, Map as MapIcon, PawPrint, Settings, Sparkles, Ticket, Zap } from 'lucide-react'
+import { ArrowUp, Lock, Menu, PawPrint, Zap } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { initAudio, sfx } from '../audio/sfx'
 import { EGG_BY_ID, effectiveOdds, fmtChance } from '../data/eggs'
 import { BOOSTS, fmt, fmtTime, type BoostId } from '../data/meta'
 import { PET_BY_ID, RARITIES, TIERS } from '../data/pets'
 import { WORLDS, zoneCost, zoneCurrency, ZONES } from '../data/worlds'
-import { equipBest, hatchEgg, interact, stopAuto, toggleAuto, toggleBoard, toggleFarm, toggleRide } from '../game/actions'
+import { eggLocked, hatchEgg, interact, stopAuto, toggleAuto, toggleBoard, toggleRide } from '../game/actions'
 import { rt } from '../game/runtime'
 import { luckMult, useGame } from '../store/game'
-import { setPanel, useUI, type PanelId } from '../store/ui'
+import { setPanel, useUI } from '../store/ui'
 import { hatchLayout, VIEW_H } from '../three/Hatch'
 import { Btn, CoinIcon, Cost, GemIcon, PetImg, petTitle, rarityBg } from './kit'
 
@@ -39,41 +39,26 @@ function Balance() {
   )
 }
 
-const MENU: [PanelId, string, string, ReactNode][] = [
-  ['pets', 'Petler', '#ff8f70', <PawPrint key="i" />], ['teleport', 'Işınlan', '#4fc3ff', <MapIcon key="i" />], ['upgrades', 'Yükselt', '#5fd068', <ArrowUpCircle key="i" />],
-  ['index', 'Index', '#b45cff', <BookOpen key="i" />], ['boosts', 'İksirler', '#ff7fc4', <FlaskConical key="i" />], ['codes', 'Kodlar', '#ffb52e', <Ticket key="i" />], ['settings', 'Ayarlar', '#8f86a8', <Settings key="i" />],
-]
-function SideMenu() {
+/** Ekranda yalnızca Menü ve Hoverboard durur; geri kalan her şey menü panelinde */
+function Corner() {
   return (
-    <nav className="absolute left-2 top-2 grid grid-cols-2 gap-1.5 sm:left-4 sm:top-1/2 sm:-translate-y-1/2 sm:gap-2.5">
-      {MENU.map(([id, name, color, icon]) => (
-        <button key={id} onClick={() => { sfx.click(); setPanel(id) }} style={{ background: color }}
-          className="stitch flex h-[54px] w-[54px] flex-col items-center justify-center rounded-2xl border-4 border-ink text-white shadow-[0_4px_0_#3b2a4a] transition-transform hover:brightness-110 active:scale-95 sm:h-[76px] sm:w-[76px] [&>svg]:h-6 [&>svg]:w-6 [&>svg]:stroke-[3] sm:[&>svg]:h-9 sm:[&>svg]:w-9">
-          {icon}
-          <span className="outline-text outline-sm text-[11px] font-extrabold leading-none sm:text-sm">{name}</span>
-        </button>
-      ))}
-      <button aria-label="Yardım" onClick={() => { sfx.click(); useUI.setState({ help: true }) }} className="stitch grid h-[54px] w-[54px] place-items-center rounded-2xl border-4 border-ink bg-white text-ink shadow-[0_4px_0_#3b2a4a] transition-transform active:scale-95 sm:h-[76px] sm:w-[76px]"><HelpCircle size={30} strokeWidth={3} /></button>
-    </nav>
+    <button onClick={() => { sfx.click(); setPanel('menu') }} className="stitch absolute left-2 top-2 flex h-14 items-center gap-2 rounded-2xl border-4 border-ink bg-[#ff7a59] px-3 text-white shadow-[0_4px_0_#3b2a4a] transition-transform hover:brightness-110 active:scale-95 sm:left-4 sm:top-4">
+      <Menu size={28} strokeWidth={4} />
+      <span className="outline-text text-xl font-extrabold">Menü</span>
+    </button>
   )
 }
-
 function ActionBar() {
   const board = useUI((s) => s.board)
   const riding = useUI((s) => s.riding)
-  const farm = useGame((s) => s.settings.autoFarm)
-  const canRide = useGame((s) => s.pets.some((p) => PET_BY_ID[p.d].tier === 'dev'))
-  const items: [string, string, string, boolean, ReactNode, () => void][] = [
-    ['Hoverboard', 'Q', '#4fc3ff', board, <Zap key="i" />, toggleBoard],
-    ['Auto-Farm', 'F', '#ff8f70', farm, <Crosshair key="i" />, toggleFarm],
-    ['En İyiler', 'B', '#ffb52e', false, <Sparkles key="i" />, equipBest],
-  ]
-  if (canRide) items.push([riding ? 'İn' : "Dev'e Bin", 'R', '#b45cff', !!riding, <PawPrint key="i" />, () => toggleRide()])
+  const items: [string, string, string, boolean, ReactNode, () => void][] = riding
+    ? [['Petten İn', 'R', '#b45cff', true, <PawPrint key="i" />, () => toggleRide()]]
+    : [['Hoverboard', 'Q', '#4fc3ff', board, <Zap key="i" />, toggleBoard]]
   return (
-    <div className={`absolute bottom-3 flex gap-2 ${isTouch ? 'right-2 flex-wrap justify-end max-w-[190px]' : 'left-1/2 -translate-x-1/2'}`}>
+    <div className={`absolute bottom-3 ${isTouch ? 'right-3' : 'left-1/2 -translate-x-1/2'}`}>
       {items.map(([name, key, color, on, icon, fn]) => (
         <button key={key} aria-pressed={on} onClick={fn} style={{ background: on ? '#3fc562' : color }}
-          className={`stitch relative flex h-16 w-[84px] flex-col items-center justify-center rounded-2xl border-4 border-ink text-white shadow-[0_4px_0_#3b2a4a] transition-transform hover:brightness-110 active:scale-95 [&>svg]:h-7 [&>svg]:w-7 [&>svg]:stroke-[3]`}>
+          className="stitch relative flex h-16 w-[84px] flex-col items-center justify-center rounded-2xl border-4 border-ink text-white shadow-[0_4px_0_#3b2a4a] transition-transform hover:brightness-110 active:scale-95 [&>svg]:h-7 [&>svg]:w-7 [&>svg]:stroke-[3]">
           {icon}
           <span className="outline-text outline-sm text-[13px] font-extrabold leading-tight">{name}</span>
           {!isTouch && <span className="absolute -right-2 -top-2.5 z-10 grid h-6 w-6 place-items-center rounded-lg border-[3px] border-ink bg-white text-xs font-extrabold text-ink">{key}</span>}
@@ -90,12 +75,13 @@ function Goal() {
   const have = useGame((s) => s.coins[cur])
   const zone = useUI((s) => s.zone)
   const inS = useUI((s) => s.inSecret)
+  const plaza = useUI((s) => s.plaza)
   if (inS !== null) return null
   const cost = next < 12 ? zoneCost(next) : 0
   const f = Math.min(1, have / cost)
   return (
     <div className="pointer-events-none absolute left-1/2 top-3 hidden w-72 -translate-x-1/2 text-center md:block">
-      <div className="outline-text text-2xl font-extrabold leading-tight">{ZONES[zone].name}</div>
+      <div className="outline-text text-2xl font-extrabold leading-tight">{plaza ? 'Yumurta Meydanı' : ZONES[zone].name}</div>
       {next < 12 ? (
         <div className="relative h-7 overflow-hidden rounded-full border-4 border-ink bg-[#6a5478]">
           <div className="absolute inset-y-0 left-0 bg-[#5fe07a] transition-[width]" style={{ width: `${f * 100}%` }} />
@@ -114,6 +100,7 @@ function EggCard({ id }: { id: string }) {
   const odds = effectiveOdds(egg, luckMult(s))
   const have = new Set(s.index)
   const coins = s.coins[egg.world]
+  const shut = eggLocked(id, s.maxZone)
   return (
     <div className={`anim-pop stitch stitch-dark absolute left-1/2 ${isTouch ? 'bottom-[168px]' : 'bottom-24'} w-[min(430px,96vw)] -translate-x-1/2 rounded-[26px] border-4 border-ink bg-cream p-3 shadow-[0_6px_0_#3b2a4a] md:bottom-auto md:left-auto md:right-4 md:top-1/2 md:-translate-y-1/2 md:translate-x-0`}>
       <div className="relative z-10">
@@ -133,6 +120,11 @@ function EggCard({ id }: { id: string }) {
             )
           })}
         </div>
+        {shut ? (
+          <div className="mt-2 flex items-center justify-center gap-2 rounded-2xl border-4 border-ink bg-[#d8cbd9] p-2 text-center text-lg font-extrabold leading-tight">
+            <Lock size={24} strokeWidth={3} className="shrink-0" />Kilitli! Önce {ZONES[egg.zone].name} bölgesini aç.
+          </div>
+        ) : (<>
         <div className="mt-2 grid grid-cols-3 gap-1.5">
           {[1, 3, 8].map((k) => {
             const locked = k === 8 && !s.upgrades.multi
@@ -144,6 +136,7 @@ function EggCard({ id }: { id: string }) {
           })}
         </div>
         <Btn className="mt-1.5 w-full" color={auto ? '#ff5f6d' : '#4fc3ff'} disabled={!auto && coins < egg.cost} onClick={() => toggleAuto(id, n)}>{auto ? 'Auto-Hatch durdur' : `Auto-Hatch (${n}x)`}</Btn>
+        </>)}
       </div>
     </div>
   )
@@ -242,7 +235,7 @@ function Joystick() {
         onPointerDown={(e) => { initAudio(); id.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); move(e) }} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
         <div ref={knob} className="stitch h-14 w-14 rounded-full border-4 border-ink bg-[#ff8f70]" />
       </div>
-      <button aria-label="Zıpla" className="absolute bottom-[170px] right-3 grid h-16 w-16 touch-none place-items-center rounded-full border-4 border-ink bg-[#5fd068] text-white active:scale-90" onPointerDown={() => (rt.jump = true)}><ArrowUp size={34} strokeWidth={4} /></button>
+      <button aria-label="Zıpla" className="absolute bottom-[92px] right-3 grid h-16 w-16 touch-none place-items-center rounded-full border-4 border-ink bg-[#5fd068] text-white active:scale-90" onPointerDown={() => (rt.jump = true)}><ArrowUp size={34} strokeWidth={4} /></button>
     </>
   )
 }
@@ -268,10 +261,11 @@ function Toasts() {
 }
 function Help() {
   const open = useUI((s) => s.help)
+  const seen = useGame((s) => s.seenHelp)
   if (!open) return null
   const rows: [string, string][] = isTouch
     ? [['Sol çubuk', 'Yürü'], ['Sürükle', 'Kamerayı çevir'], ['İki parmak', 'Yakınlaş, uzaklaş'], ['Nesneye dokun', 'Petlerini saldırt']]
-    : [['WASD', 'Yürü'], ['Boşluk', 'Zıpla'], ['Fareyi sürükle', 'Kamerayı çevir'], ['Tekerlek', 'Yakınlaş, uzaklaş'], ['Nesneye tıkla', 'Petlerini saldırt'], ['E', 'Yumurta aç, kapı aç, kullan'], ['Q', 'Ücretsiz hoverboard'], ['F / B / R', 'Auto-Farm, en iyileri tak, Dev pete bin']]
+    : [['WASD', 'Yürü'], ['Boşluk', 'Zıpla'], ['Fareyi sürükle', 'Kamerayı çevir'], ['Tekerlek', 'Yakınlaş, uzaklaş'], ['Nesneye tıkla', 'Petlerini saldırt'], ['E', 'Yumurta aç, kapı aç, kullan'], ['Q', 'Ücretsiz hoverboard'], ['M', 'Menü'], ['F / B / R', 'Otomatik saldırı, en iyileri tak, Dev pete bin']]
   const close = () => {
     initAudio()
     sfx.unlock()
@@ -284,11 +278,15 @@ function Help() {
         <div className="relative z-10">
           <h1 className="rainbow-text text-6xl font-extrabold leading-none">YUMAKYA</h1>
           <p className="mb-3 text-lg font-bold">Kır, topla, yumurta aç, en dev peti bul!</p>
+          {!seen ? (
+            <p className="mb-4 text-lg font-semibold">{isTouch ? 'Sol çubukla yürü. Petlerin kendiliğinden saldırır.' : 'WASD ile yürü. Petlerin kendiliğinden saldırır.'}<br />Diğer her şey sol üstteki Menü'de.</p>
+          ) : (
           <dl className="mb-4 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 text-left font-bold">
             {rows.map(([k, v]) => (
               <div key={k} className="contents"><dt className="rounded-lg border-[3px] border-ink bg-white px-2 text-center">{k}</dt><dd>{v}</dd></div>
             ))}
           </dl>
+          )}
           <Btn color="#5fd068" className="px-12 py-2 text-3xl" onClick={close}>OYNA</Btn>
         </div>
       </div>
@@ -308,12 +306,15 @@ function SecretBar() {
 
 export function Hud() {
   const hatching = useUI((s) => s.hatch !== null)
+  const help = useUI((s) => s.help)
+  // karşılama penceresi açıkken arkada düğme kalabalığı olmasın
+  if (help) return null
   return (
     <div className="pointer-events-none absolute inset-0 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_nav]:pointer-events-auto">
       <Balance />
       {!hatching && (
         <>
-          <SideMenu />
+          <Corner />
           <ActionBar />
           <Goal />
           <SecretBar />

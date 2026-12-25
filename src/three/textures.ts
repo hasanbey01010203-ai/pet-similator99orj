@@ -42,71 +42,40 @@ export const feltTex = () =>
     }, true),
   )
 
-/** Zemin: 4x4 dikişli kırkyama; her yama kendi desenini taşır */
-export function quiltTex(pal: readonly string[], seed: number) {
-  return memoTex('quilt' + pal.join() + seed, () =>
-    canvasTex(1024, 1024, (c) => {
-      const r = rng(seed + 5)
-      const S = 256
-      for (let i = 0; i < 4; i++)
-        for (let j = 0; j < 4; j++) {
+/** Bloklu zemin: her çıkıntı bir düğme; iki tonlu kareler */
+export function pegTex(pal: readonly string[]) {
+  return memoTex('peg' + pal.join(), () =>
+    canvasTex(512, 512, (c) => {
+      const S = 64
+      for (let i = 0; i < 8; i++)
+        for (let j = 0; j < 8; j++) {
           const x = i * S
           const y = j * S
-          c.save()
-          c.beginPath()
-          c.rect(x, y, S, S)
-          c.clip()
-          c.fillStyle = pal[Math.floor(r() * 4)]
+          c.fillStyle = pal[((i >> 2) + (j >> 2)) % 2]
           c.fillRect(x, y, S, S)
-          c.fillStyle = c.strokeStyle = r() < 0.5 ? 'rgba(255,255,255,.2)' : 'rgba(40,20,60,.075)'
-          const k = Math.floor(r() * 5)
-          if (k === 0) {
-            for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) {
-              c.beginPath()
-              c.arc(x + 22 + a * 43 + (b % 2) * 20, y + 22 + b * 43, 9, 0, 7)
-              c.fill()
-            }
-          } else if (k === 1) {
-            c.lineWidth = 15
-            for (let a = -8; a < 9; a++) {
-              c.beginPath()
-              c.moveTo(x + a * 40, y)
-              c.lineTo(x + a * 40 + S, y + S)
-              c.stroke()
-            }
-          } else if (k === 2) {
-            for (let a = 0; a < 4; a++) {
-              c.fillRect(x + a * 64, y, 32, S)
-              c.fillRect(x, y + a * 64, S, 32)
-            }
-          } else if (k === 3) {
-            c.lineWidth = 7
-            for (let a = 0; a < 7; a++) {
-              c.beginPath()
-              for (let b = 0; b <= 8; b++) c.lineTo(x + b * 32, y + a * 40 + (b % 2 ? 16 : 0))
-              c.stroke()
-            }
+          c.fillStyle = 'rgba(30,15,50,.17)'
+          c.beginPath()
+          c.arc(x + 34, y + 36, 20, 0, 7)
+          c.fill()
+          c.fillStyle = pal[((i >> 2) + (j >> 2)) % 2]
+          c.beginPath()
+          c.arc(x + 32, y + 32, 19, 0, 7)
+          c.fill()
+          c.strokeStyle = 'rgba(255,255,255,.36)'
+          c.lineWidth = 3
+          c.beginPath()
+          c.arc(x + 32, y + 32, 17, 2.6, 5.3)
+          c.stroke()
+          c.fillStyle = 'rgba(30,15,50,.12)'
+          for (const [a, b] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) {
+            c.beginPath()
+            c.arc(x + 32 + a, y + 32 + b, 2.6, 0, 7)
+            c.fill()
           }
-          c.restore()
-          // dikiş: yamanın iç kenarında kesikli iplik ve kabarık gölge
-          c.strokeStyle = 'rgba(40,20,60,.16)'
-          c.lineWidth = 6
-          c.strokeRect(x, y, S, S)
-          c.setLineDash([17, 12])
-          c.lineCap = 'round'
-          c.lineWidth = 5
-          c.strokeStyle = 'rgba(255,255,255,.62)'
-          c.strokeRect(x + 15, y + 15, S - 30, S - 30)
-          c.setLineDash([])
         }
-      const grain = c.getImageData(0, 0, 1024, 1024)
-      for (let i = 0; i < grain.data.length; i += 4) {
-        const n = (r() - 0.5) * 11
-        grain.data[i] += n
-        grain.data[i + 1] += n
-        grain.data[i + 2] += n
-      }
-      c.putImageData(grain, 0, 0)
+      c.strokeStyle = 'rgba(30,15,50,.13)'
+      c.lineWidth = 3
+      for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) c.strokeRect(i * 256, j * 256, 256, 256)
     }, true),
   )
 }

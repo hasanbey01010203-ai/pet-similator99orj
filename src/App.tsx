@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { initAudio } from './audio/sfx'
-import { equipBest, enterWorld, interact, stopAuto, toggleBoard, toggleFarm, toggleRide } from './game/actions'
+import { equipBest, enterWorld, interact, runBank, stopAuto, toggleBoard, toggleFarm, toggleRide } from './game/actions'
 import { syncPets } from './game/combat'
 import { zoneSpawn } from './game/layout'
 import { rt } from './game/runtime'
@@ -41,7 +41,8 @@ function useKeys() {
       if (MOVE.has(e.code)) rt.keys.add(e.code)
       if (e.code === 'Space') rt.jump = true
       if (e.repeat || useUI.getState().panel) return
-      if (e.code === 'KeyQ') toggleBoard()
+      if (e.code === 'KeyM') setPanel('menu')
+      else if (e.code === 'KeyQ') toggleBoard()
       else if (e.code === 'KeyF') toggleFarm()
       else if (e.code === 'KeyB') equipBest()
       else if (e.code === 'KeyR') toggleRide()
@@ -66,7 +67,11 @@ export default function App() {
     const off = useGame.subscribe((s, p) => {
       if (s.pets !== p.pets || s.equipped !== p.equipped) syncPets()
     })
-    const t = setInterval(() => useGame.getState().tickBoosts(1), 1000)
+    runBank()
+    const t = setInterval(() => {
+      useGame.getState().tickBoosts(1)
+      runBank()
+    }, 1000)
     return () => {
       off()
       clearInterval(t)

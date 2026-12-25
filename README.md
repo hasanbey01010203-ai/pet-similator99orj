@@ -19,9 +19,10 @@ npm run build    # tip denetimi + dist/ çıktısı
 | WASD / oklar, Boşluk | Yürü, zıpla |
 | Fareyi sürükle, tekerlek | Kamera, yakınlaştırma |
 | Nesneye tıkla | Petleri saldırt |
+| M | Menü (petler, banka, ışınlanma, kodlar ve diğerleri) |
 | E | Yumurta aç, kapı aç, makine/kiosk kullan |
 | Q | Ücretsiz hoverboard |
-| F / B / R | Auto-Farm / en iyileri tak / Dev pete bin |
+| F / B / R | Otomatik saldırı / en iyileri tak / Dev pete bin |
 
 Dokunmatik cihazlarda ekranda yürüme çubuğu ve zıplama düğmesi çıkar.
 
@@ -37,3 +38,8 @@ Dokunmatik cihazlarda ekranda yürüme çubuğu ve zıplama düğmesi çıkar.
 - `src/three`: modeller, dokular, sahne
 - `src/ui`: HUD ve menüler
 - `src/audio`: Web Audio ses ve müzik üretimi
+
+## Yumurta Meydanı ve banka
+
+- Tüm bölge yumurtaları başlangıcın arkasındaki meydanda durur. Bölgesi açılmamış yumurta kilitlidir.
+- Bankaya yatırılan coin dakikada bir faiz kazandırır; oyun kapalıyken en fazla 2 saatlik faiz işler. Seviye yükseldikçe faiz oranı ve pet kasası büyür.

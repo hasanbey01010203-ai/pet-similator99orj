@@ -6,7 +6,7 @@ import { WORLDS, zoneCost, zoneCurrency, ZONES } from '../data/worlds'
 import { luckMult, maxPets, newPet, useGame } from '../store/game'
 import { toast, useUI, type HatchResult } from '../store/ui'
 import { collectAll, ensureBreakables, syncPets } from './combat'
-import { GATE_HALF, zoneCz, zoneSpawn, ZL } from './layout'
+import { GATE_HALF, PLAZA, zoneCz, zoneSpawn, ZL } from './layout'
 import { burst, rt } from './runtime'
 
 let key = 0
@@ -42,6 +42,23 @@ export function teleportZone(z: number) {
   useUI.setState({ panel: null })
   banner(ZONES[z].name, WORLDS[ZONES[z].world].name)
 }
+export function teleportPlaza() {
+  stopAuto()
+  sfx.warp()
+  enterWorld(rt.world, [0, 0, PLAZA.z0 + 1])
+  rt.cam.yaw = Math.PI
+  rt.yaw = 0
+  useUI.setState({ panel: null })
+}
+/** Dakikada bir faiz; oyuna dönünce birikeni de öder */
+export function runBank() {
+  const r = useGame.getState().bankTick()
+  if (!r) return
+  const parts = r.earned.flatMap((e, w) => (e >= 1 ? [`+${fmt(e)} ${WORLDS[w].currency}`] : []))
+  if (!parts.length) return
+  toast(`${r.minutes > 1 ? 'Yokken işleyen faiz' : 'Faiz'}: ${parts.join(', ')}`, 'good')
+  sfx.coin()
+}
 export function banner(title: string, sub: string) {
   useUI.setState({ banner: { key: ++key, title, sub } })
 }
@@ -69,11 +86,18 @@ export const canMulti = (n: number) => n < 8 || useGame.getState().upgrades.mult
 export function stopAuto() {
   if (useUI.getState().autoHatch) useUI.setState({ autoHatch: null })
 }
+/** Bölgesi açılmamış yumurta açılamaz (gizli yumurtalar odaları bulununca açıktır) */
+export const eggLocked = (eggId: string, maxZone: number) => !EGG_BY_ID[eggId].secret && EGG_BY_ID[eggId].zone > maxZone
 export function hatchEgg(eggId: string, want: number, auto = false): boolean {
   const ui = useUI.getState()
   if (ui.hatch) return false
   const egg = EGG_BY_ID[eggId]
   const g = useGame.getState()
+  if (eggLocked(eggId, g.maxZone)) {
+    toast(`Kilitli! Önce ${ZONES[egg.zone].name} bölgesini aç.`, 'bad')
+    sfx.error()
+    return false
+  }
   if (!canMulti(want)) {
     toast('8x açma için önce Yükseltmeler\'den satın al', 'bad')
     sfx.error()
@@ -83,7 +107,7 @@ export function hatchEgg(eggId: string, want: number, auto = false): boolean {
   // otomatik modda son parayla açılabilecek kadarı açılır
   const n = auto ? Math.min(want, Math.floor(g.coins[egg.world] / egg.cost), room) : want
   if (room < n || room <= 0) {
-    toast('Pet deposu dolu! Biraz yer aç.', 'bad')
+    toast('Çantan dolu! Petlerini bankadaki kasaya koy.', 'bad')
     sfx.error()
     return false
   }
@@ -166,7 +190,7 @@ export function toggleFarm() {
   g.setSetting('autoFarm', v)
   if (!v) rt.pets.forEach((p) => (p.target = null))
   sfx.click()
-  toast(v ? 'Auto-Farm açık' : 'Auto-Farm kapalı', v ? 'good' : 'info')
+  toast(v ? 'Petler kendiliğinden saldırıyor' : 'Otomatik saldırı kapalı', v ? 'good' : 'info')
 }
 export function equipBest() {
   useGame.getState().equipBest()

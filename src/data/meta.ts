@@ -15,9 +15,17 @@ export const UPGRADES: Upgrade[] = [
   { id: 'magnet', name: 'Mıknatıs Menzili', desc: '+%20 menzil', max: 10, base: 30, growth: 1.4, color: '#b45cff' },
   { id: 'luck', name: 'Yumurta Şansı', desc: '+%10 şans', max: 15, base: 75, growth: 1.45, color: '#5fd068' },
   { id: 'multi', name: '8x Açma', desc: 'Aynı anda 8 yumurta', max: 1, base: 1500, growth: 1, color: '#ffb52e' },
-  { id: 'storage', name: 'Pet Deposu', desc: '+100 pet yeri', max: 5, base: 100, growth: 2, color: '#ff7fc4' },
 ]
 export const upgradeCost = (u: Upgrade, lvl: number) => Math.round(u.base * Math.pow(u.growth, lvl))
+
+// ---- banka
+export const BANK_MAX = 10
+export const bankCost = (lvl: number) => Math.round(200 * Math.pow(1.7, lvl))
+/** dakikalık faiz oranı */
+export const bankRate = (lvl: number) => 0.005 + lvl * 0.0025
+export const vaultSize = (lvl: number) => 50 + lvl * 50
+/** oyun kapalıyken en fazla bu kadar dakika faiz işler */
+export const BANK_OFFLINE = 120
 
 export type BoostId = 'coin' | 'damage' | 'luck'
 export const BOOSTS: Record<BoostId, { name: string; desc: string; mult: number; secs: number; cost: number; color: string }> = {

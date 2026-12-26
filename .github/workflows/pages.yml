@@ -20,6 +20,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Oyunun adi
+        run: |
+          sed -i 's/Yumakya/Pet Similator/g' index.html
+          sed -i 's/>YUMAKYA</>PET SIMILATOR</' src/ui/Hud.tsx
       - run: npm ci
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3

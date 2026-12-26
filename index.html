@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#14181c">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>Çiçek Moto</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='%23c81a50'%3E%3Ccircle cx='16' cy='7' r='6'/%3E%3Ccircle cx='24.5' cy='13' r='6'/%3E%3Ccircle cx='21' cy='23.5' r='6'/%3E%3Ccircle cx='11' cy='23.5' r='6'/%3E%3Ccircle cx='7.5' cy='13' r='6'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='5' fill='%23ffc629'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="oyun.css">
+</head>
+<body data-durum="yukle">
+<canvas id="sahne" aria-label="Oyun ekranı"></canvas>
+<div id="yukleniyor"><p>Çiçek Moto hazırlanıyor</p></div>
+
+<main id="menu">
+  <div class="baslik"><h1>Çiçek Moto</h1><span class="para"></span></div>
+  <div id="motorlar" role="group" aria-label="Motor seç"></div>
+  <div id="yerler" role="group" aria-label="Nereden başlayalım">
+    <button data-yer="basla" aria-pressed="true">Asfalt yol</button><button data-yer="baslaPist" aria-pressed="false">Motokros</button><button data-yer="baslaRampa" aria-pressed="false">Rampa</button>
+  </div>
+  <div class="sira"><button id="sur" class="ana">SÜR</button><button id="aksAc" class="ikincil">Aksesuar</button><button class="ayarAc ikincil">Ayarlar</button></div>
+  <p class="ipucu">Ön tekeri havada tuttukça para kazanırsın.</p>
+</main>
+
+<div id="gosterge" aria-hidden="true">
+  <svg viewBox="0 0 200 120"><path d="M20 108 A 82 82 0 0 1 180 108" class="iz"/><path id="ibre" d="M20 108 A 82 82 0 0 1 180 108"/></svg>
+  <div class="hizk"><span id="hiz">0</span><small>km/sa</small></div><div id="devir"></div><div id="vites">1</div>
+</div>
+<div id="bildirim" role="status"></div>
+<div id="cuzdan" class="para"></div>
+<div id="kaldirma" hidden></div>
+<div id="fps" hidden></div>
+<div id="ust">
+  <button id="kaldirBtn" aria-label="Motoru kaldır"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1M7 3v4.2h4.2"/></svg></button>
+  <button id="kamBtn" aria-label="Kamera değiştir"><svg viewBox="0 0 24 24"><path d="M3 7h11v10H3zM14 11l7-4v10l-7-4"/></svg></button>
+  <button id="durBtn" aria-label="Duraklat"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+</div>
+<div id="dokunmatik">
+  <div id="cubuk"><div id="taban"><div id="topuz"></div></div></div>
+  <div id="vitesler" hidden><button id="vUst" aria-label="Vites büyüt">+</button><button id="vAlt" aria-label="Vites küçült">−</button></div>
+  <div id="arka" class="tus">ARKA<br>FREN</div><div id="fren" class="tus">FREN</div><div id="gaz" class="tus">GAZ</div>
+</div>
+<div id="cevir"><svg viewBox="0 0 64 64"><rect x="8" y="20" width="48" height="26" rx="4"/><path d="M22 10a20 20 0 0 1 22 2M44 6v7h-7"/></svg><p>Telefonu yan çevir</p></div>
+
+<section id="durak"><h2>Duraklatıldı</h2><button id="devam" class="ana">DEVAM</button><button id="bastan" class="ikincil">Başa dön</button><button class="ayarAc ikincil">Ayarlar</button><button id="menuye" class="ikincil">Menü</button></section>
+
+<dialog id="ayarlar"><h2>Ayarlar</h2>
+  <label>Görüntü<select data-ayar="kalite"><option value="oto">Kendiliğinden</option><option value="0">En düşük</option><option value="1">Düşük</option><option value="2">Orta</option><option value="3">Yüksek</option><option value="4">En yüksek</option></select></label>
+  <label>Vites<select data-ayar="vites"><option value="oto">Otomatik</option><option value="elle">Elle</option></select></label>
+  <label>Sürüş yardımı<select data-ayar="yardim"><option value="1">Tam</option><option value="0.5">Az</option><option value="0">Kapalı (düşersin)</option></select></label>
+  <label>Ses<input type="range" min="0" max="1" step="0.05" data-ayar="ses"></label>
+  <label>Kare sayacı<input type="checkbox" data-ayar="sayac"></label>
+  <div class="tuslar"><h3>Klavye</h3><dl><dt>W S / ↑ ↓</dt><dd>gaz, fren</dd><dt>A D / ← →</dt><dd>yatış</dd><dt>Boşluk</dt><dd>arka fren</dd><dt>Q E</dt><dd>gövde geri (ön kaldırma), öne</dd><dt>Z X</dt><dd>vites</dd><dt>C R H Esc</dt><dd>kamera, kaldır, korna, duraklat</dd></dl><h3>Dokunmatik</h3><p>Sol başparmak: yana it, motor yatar. Aşağı çek, gövde geriye gider ve ön kalkar. GAZ ve FREN düğmesinin üstüne doğru bastıkça güç artar.</p></div>
+  <button id="ayarKapat" class="ana">Tamam</button>
+</dialog>
+<dialog id="aksesuarlar"><h2>Aksesuar</h2><p><span id="aksMotor"></span> · cebinde <b class="para"></b></p><ul id="aksListe"></ul><button id="aksKapat" class="ana">Tamam</button></dialog>
+<script src="oyun.js"></script>
+</body>
+</html>

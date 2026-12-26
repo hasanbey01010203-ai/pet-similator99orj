@@ -1,0 +1,11 @@
+{
+  "name": "cicek-moto",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=iife --target=es2020 --legal-comments=eof --outfile=oyun.js",
+    "test": "node test/fizik.test.js && node test/parkur.test.js"
+  },
+  "devDependencies": { "esbuild": "^0.25.0", "three": "^0.180.0" }
+}

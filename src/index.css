@@ -1,0 +1,34 @@
+@import "tailwindcss";
+@theme {
+  --font-sans: "Baloo 2", system-ui, sans-serif;
+  --color-ink: #3b2a4a;
+  --color-cream: #fff4e0;
+  --color-sand: #ffe3bd;
+}
+html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #6cc7f2; }
+body { font-family: var(--font-sans); color: var(--color-ink); -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 3px solid #4fc3ff; outline-offset: 2px; }
+input { user-select: text; -webkit-user-select: text; }
+.scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #c79f78 transparent; }
+
+/* dikiş: yamanın içinde kesikli iplik çizgisi (katmanda, ki konum sınıfları üstün gelsin) */
+@layer components {
+.stitch { position: relative; }
+.stitch::after { content: ""; position: absolute; inset: 3px; border: 2px dashed rgba(255,255,255,.6); border-radius: inherit; pointer-events: none; }
+.stitch-dark::after { border-color: rgba(59,42,74,.22); inset: 6px; }
+}
+.outline-text { color: #fff; -webkit-text-stroke: 5px var(--color-ink); paint-order: stroke fill; }
+.outline-sm { -webkit-text-stroke-width: 3.5px; }
+
+@keyframes shake { 0%,100% { transform: translateX(0) } 20%,60% { transform: translateX(-9px) } 40%,80% { transform: translateX(9px) } }
+@keyframes pop { 0% { transform: scale(.6); opacity: 0 } 70% { transform: scale(1.06) } 100% { transform: scale(1); opacity: 1 } }
+@keyframes drop { 0% { transform: translateY(-30px); opacity: 0 } 12%,80% { transform: none; opacity: 1 } 100% { transform: translateY(-16px); opacity: 0 } }
+@keyframes hue { to { filter: hue-rotate(360deg) } }
+.anim-shake { animation: shake .4s }
+.anim-pop { animation: pop .28s ease-out both }
+.anim-drop { animation: drop 3s both }
+.rainbow-bg { background: linear-gradient(100deg,#ff5f7e,#ffb52e,#ffe14d,#5fd068,#4fc3ff,#b45cff,#ff5f7e); animation: hue 5s linear infinite }
+.rainbow-text { background: linear-gradient(90deg,#ff8fa3,#ffd23f,#8dff9a,#7fd8ff,#e0a5ff); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 0 var(--color-ink)) drop-shadow(0 0 1px var(--color-ink)) }
+@media (prefers-reduced-motion: reduce) { .anim-shake, .rainbow-bg { animation: none } }
